@@ -4,6 +4,7 @@ import {FormService, FORM_EVENTS, resolveLocale} from '../FormService';
 import {prisma as appPrisma} from '../../database/prisma';
 import {redis} from '../../database/redis';
 import {Keys} from '../keys';
+import {EmailVerificationService} from '../EmailVerificationService';
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 
 describe('FormService', () => {
@@ -118,6 +119,23 @@ describe('FormService', () => {
     const form = await FormService.create(projectId, input());
     await submit(form.id, 'bot@example.com', {website: 'http://spam'});
     expect(await prisma.contact.count({where: {projectId, email: 'bot@example.com'}})).toBe(0);
+  });
+
+  it('rejects disposable email domains, including subdomains, and keeps others', async () => {
+    const spy = vi
+      .spyOn(EmailVerificationService as unknown as {getDisposableDomains: () => Promise<Set<string>>}, 'getDisposableDomains')
+      .mockResolvedValue(new Set(['mailinator.com']));
+    try {
+      const form = await FormService.create(projectId, input({doubleOptIn: false}));
+      for (const email of ['jt-951a33e95e@mailinator.com', 'a@eu.mailinator.com']) {
+        await expect(submit(form.id, email)).rejects.toMatchObject({code: 400, errorCode: 'DISPOSABLE_EMAIL'});
+        expect(await prisma.contact.count({where: {projectId, email}})).toBe(0);
+      }
+      await submit(form.id, 'someone@proton.me');
+      expect(await prisma.contact.count({where: {projectId, email: 'someone@proton.me'}})).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('stores only known second-step options as arrays', async () => {

@@ -196,11 +196,24 @@ export class EmailVerificationService {
   }
 
   /**
-   * Check if a domain is disposable
+   * True when the address's domain (or a parent domain, e.g. eu.mailinator.com) is on the disposable list.
+   * Fails open when the list cannot be loaded.
+   */
+  static async isDisposableEmail(email: string): Promise<boolean> {
+    const at = email.lastIndexOf('@');
+    return at > 0 && this.isDisposableDomain(email.slice(at + 1));
+  }
+
+  /**
+   * Check if a domain or any of its parent domains is disposable
    */
   private static async isDisposableDomain(domain: string): Promise<boolean> {
     const disposableDomains = await this.getDisposableDomains();
-    return disposableDomains.has(domain.toLowerCase());
+    const labels = domain.toLowerCase().trim().replace(/\.$/, '').split('.');
+    for (let i = 0; i < labels.length - 1; i++) {
+      if (disposableDomains.has(labels.slice(i).join('.'))) return true;
+    }
+    return false;
   }
 
   /**
