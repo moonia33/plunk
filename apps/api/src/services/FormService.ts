@@ -17,9 +17,10 @@ import type {z} from 'zod';
 import {FORM_SUBMIT_LIMIT_PER_HOUR} from '../app/constants.js';
 import {prisma} from '../database/prisma.js';
 import {redis, wrapRedis} from '../database/redis.js';
-import {HttpException, NotFound, RateLimitError} from '../exceptions/index.js';
+import {ErrorCode, HttpException, NotFound, RateLimitError} from '../exceptions/index.js';
 
 import {ContactService} from './ContactService.js';
+import {EmailVerificationService} from './EmailVerificationService.js';
 import {EventService} from './EventService.js';
 import {Keys} from './keys.js';
 
@@ -256,6 +257,9 @@ export class FormService {
     await this.verifyTurnstile(projectId, input.turnstileToken, ip);
 
     const email = ContactService.normalizeEmail(input.email);
+    if (await EmailVerificationService.isDisposableEmail(email)) {
+      throw new HttpException(400, 'Disposable email addresses are not accepted', ErrorCode.DISPOSABLE_EMAIL);
+    }
     const existing = await prisma.contact.findUnique({
       where: {projectId_email: {projectId, email}},
       select: {subscribed: true},

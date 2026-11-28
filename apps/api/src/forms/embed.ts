@@ -36,6 +36,14 @@ export const EMBED_SCRIPT = String.raw`(function () {
     de: 'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
     en: 'Enter a valid email address.',
   };
+  var DISPOSABLE_EMAIL = {
+    lt: 'Vienkartiniai el. pašto adresai nepriimami. Įveskite savo nuolatinį el. pašto adresą.',
+    lv: 'Vienreizējās e-pasta adreses netiek pieņemtas. Lūdzu, ievadiet savu pastāvīgo e-pasta adresi.',
+    et: 'Ühekordseid e-posti aadresse ei aktsepteerita. Palun sisestage oma püsiv e-posti aadress.',
+    pl: 'Jednorazowe adresy e-mail nie są akceptowane. Podaj swój stały adres e-mail.',
+    de: 'Wegwerf-E-Mail-Adressen werden nicht akzeptiert. Bitte geben Sie Ihre reguläre E-Mail-Adresse ein.',
+    en: 'Disposable email addresses are not accepted. Please enter your regular email address.',
+  };
   function get(store, name) { try { return window[store].getItem('plunk_' + name); } catch (e) { return null; } }
   function set(store, name, value) { try { window[store].setItem('plunk_' + name, String(value)); } catch (e) {} }
 
@@ -53,7 +61,12 @@ export const EMBED_SCRIPT = String.raw`(function () {
       keepalive: true,
     }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (data) {
-        if (!response.ok) throw new Error((data && data.message) || 'Error');
+        if (!response.ok) {
+          var info = (data && data.error) || data || {};
+          var failure = new Error(info.message || 'Error');
+          failure.code = info.code;
+          throw failure;
+        }
         return data;
       });
     });
@@ -360,7 +373,9 @@ export const EMBED_SCRIPT = String.raw`(function () {
         else done();
       }).catch(function (err) {
         button.disabled = false;
-        error.textContent = err.message;
+        error.textContent = err.code === 'DISPOSABLE_EMAIL'
+          ? DISPOSABLE_EMAIL[(locale || 'en').split('-')[0]] || DISPOSABLE_EMAIL.en
+          : err.message;
         error.hidden = false;
         if (widget !== null && window.turnstile) window.turnstile.reset(widget);
       });
