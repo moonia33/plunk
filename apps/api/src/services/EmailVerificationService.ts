@@ -10,6 +10,7 @@ const PERSONAL_DOMAINS_URL =
   'https://gist.githubusercontent.com/ammarshah/f5c2624d767f91a7cbdc4e54db8dd0bf/raw/660fd949eba09c0b86574d9d3aa0f2137161fc7c/all_email_provider_domains.txt';
 const PERSONAL_DOMAINS_CACHE_KEY = 'email:personal_domains';
 const CACHE_TTL_SECONDS = 24 * 60 * 60; // 24 hours (list updates daily)
+const MEMORY_TTL_MS = 60 * 60 * 1000; // re-read the Redis copy hourly so long-running processes pick up updates
 
 // Known email forwarding/alias services
 const FORWARDING_DOMAINS = new Set([
@@ -42,6 +43,7 @@ const FORWARDING_DOMAINS = new Set([
 
 export class EmailVerificationService {
   private static disposableDomainsSet: Set<string> | null = null;
+  private static disposableDomainsLoadedAt = 0;
   private static personalDomainsSet: Set<string> | null = null;
 
   /**
@@ -157,7 +159,7 @@ export class EmailVerificationService {
    */
   private static async getDisposableDomains(): Promise<Set<string>> {
     // Return in-memory cache if available
-    if (this.disposableDomainsSet) {
+    if (this.disposableDomainsSet && Date.now() - this.disposableDomainsLoadedAt < MEMORY_TTL_MS) {
       return this.disposableDomainsSet;
     }
 
@@ -167,6 +169,7 @@ export class EmailVerificationService {
       if (cached) {
         const domains = JSON.parse(cached) as string[];
         this.disposableDomainsSet = new Set(domains);
+        this.disposableDomainsLoadedAt = Date.now();
         return this.disposableDomainsSet;
       }
 
@@ -187,11 +190,12 @@ export class EmailVerificationService {
 
       // Cache in memory
       this.disposableDomainsSet = new Set(domains);
+      this.disposableDomainsLoadedAt = Date.now();
       return this.disposableDomainsSet;
     } catch (error) {
       console.error('Error fetching disposable domains:', error);
-      // Return empty set as fallback - don't block email verification
-      return new Set<string>();
+      // Keep the last good list; otherwise an empty set - don't block email verification
+      return this.disposableDomainsSet ?? new Set<string>();
     }
   }
 
