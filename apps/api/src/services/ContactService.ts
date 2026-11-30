@@ -366,6 +366,7 @@ export class ContactService {
     data?: Record<string, unknown>,
     subscribed?: boolean,
     defaultSubscribed: boolean = true,
+    trackSubscribedOnCreate: boolean = false,
   ): Promise<Contact> {
     const normalizedEmail = ContactService.normalizeEmail(email);
 
@@ -426,6 +427,10 @@ export class ContactService {
         });
 
         await ContactFieldService.recordKeys(projectId, Object.keys(mergedData));
+
+        if (trackSubscribedOnCreate && created.subscribed) {
+          await EventService.trackEvent(projectId, 'contact.subscribed', created.id);
+        }
 
         return created;
       } catch (error) {

@@ -864,7 +864,7 @@ describe('Actions API Integration Tests', () => {
     });
 
     describe('/v1/track endpoint', () => {
-      const track = async (email: string) => {
+      const track = async (email: string, extra: Record<string, unknown> = {}) => {
         const {Actions} = await import('../../controllers/Actions.js');
         await new Promise<void>((resolve, reject) => {
           const res = {
@@ -878,7 +878,7 @@ describe('Actions API Integration Tests', () => {
             },
           };
           new Actions().track(
-            {body: {event: 'page.visited', email}, headers: {}} as never,
+            {body: {event: 'page.visited', email, ...extra}, headers: {}} as never,
             res as never,
             ((error?: unknown) => (error ? reject(error) : resolve())) as never,
           );
@@ -893,6 +893,21 @@ describe('Actions API Integration Tests', () => {
       it('creates unknown contacts as unsubscribed when the project turns trackSubscribesNew off', async () => {
         await prisma.project.update({where: {id: projectId}, data: {trackSubscribesNew: false}});
         expect((await track('track-new-off@example.com'))?.subscribed).toBe(false);
+      });
+
+      it('emits contact.subscribed when a new contact is created with subscribed=true', async () => {
+        await prisma.project.update({where: {id: projectId}, data: {trackSubscribesNew: false}});
+        const contact = await track('track-new-explicit@example.com', {subscribed: true});
+        expect(contact?.subscribed).toBe(true);
+        const events = await prisma.event.findMany({where: {projectId, contactId: contact!.id, name: 'contact.subscribed'}});
+        expect(events).toHaveLength(1);
+      });
+
+      it('does not emit contact.subscribed for contacts subscribed only by the project default', async () => {
+        const contact = await track('track-new-implicit@example.com');
+        expect(contact?.subscribed).toBe(true);
+        const events = await prisma.event.findMany({where: {projectId, contactId: contact!.id, name: 'contact.subscribed'}});
+        expect(events).toHaveLength(0);
       });
 
       it('should NOT change subscription status when tracking event for subscribed contact', async () => {
