@@ -82,6 +82,7 @@ export class Actions {
 
     // Existing contacts keep their subscription unless `subscribed` is given. Unknown contacts are
     // created subscribed only when the project allows it, so behavioural events cannot opt anyone in.
+    // An explicit `subscribed: true` on a new contact emits `contact.subscribed`, like a resubscribe does.
     const project = await ProjectService.id(auth.projectId);
     const contact = await ContactService.upsert(
       auth.projectId,
@@ -89,6 +90,7 @@ export class Actions {
       data as Record<string, unknown> | undefined,
       subscribed,
       project?.trackSubscribesNew ?? true,
+      subscribed === true,
     );
 
     // Track the event with ALL data (persistent + non-persistent)
