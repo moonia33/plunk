@@ -47,17 +47,19 @@ export default function Subscribe() {
   // `{{subscribeUrl}}` in an email carries `confirm=1`: following it is the recipient's opt-in,
   // so subscribe on arrival instead of asking for a second click. This runs in the browser only,
   // so link scanners that merely fetch the URL never trigger it. The marker is dropped from the
-  // URL first, so returning to this history entry later shows the button instead of
-  // re-subscribing. Links between the hosted pages carry no marker and keep the button.
+  // URL on arrival, even when already subscribed, so reloading or returning to this history
+  // entry later shows the button instead of re-subscribing. Links between the hosted pages carry no marker and keep the button.
   const confirmOnArrival = router.query.confirm === '1';
   const shouldAutoConfirm = state.status === 'ready' && !state.contact.subscribed && confirmOnArrival;
+  const contactReady = state.status === 'ready';
+  const alreadySubscribed = contactReady && state.contact.subscribed;
   useEffect(() => {
-    if (!shouldAutoConfirm || autoConfirmTried.current) return;
+    if (!contactReady || !confirmOnArrival || autoConfirmTried.current) return;
     autoConfirmTried.current = true;
     const query = Object.fromEntries(Object.entries(router.query).filter(([key]) => key !== 'confirm'));
     void router.replace({pathname: router.pathname, query}, undefined, {shallow: true});
-    void handleSubscribe();
-  }, [shouldAutoConfirm, handleSubscribe, router]);
+    if (!alreadySubscribed) void handleSubscribe();
+  }, [contactReady, confirmOnArrival, alreadySubscribed, handleSubscribe, router]);
 
   if (state.status === 'loading' || (shouldAutoConfirm && !actionError) || (autoConfirmTried.current && subscribing)) {
     return (
