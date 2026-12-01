@@ -13,7 +13,9 @@ vi.mock('../../database/redis', () => ({
 }));
 
 const DAY = 24 * 60 * 60 * 1000;
-const order = (id: number, total: number) => ({order: {value: {id, total, currency: 'EUR'}, persistent: false}});
+const order = (id: number, total: number, couponCode?: string) => ({
+  order: {value: {id, total, currency: 'EUR', couponCode}, persistent: false},
+});
 
 describe('ConversionService', () => {
   const prisma = getPrismaClient();
@@ -42,8 +44,13 @@ describe('ConversionService', () => {
   }
 
   it('parses wrapped and plain order payloads', () => {
-    expect(ConversionService.parseOrder(order(11, 25.5))).toEqual({orderId: '11', total: 25.5, currency: 'EUR'});
-    expect(ConversionService.parseOrder({order: {id: 'A1', total: '10'}})).toEqual({orderId: 'A1', total: 10, currency: null});
+    expect(ConversionService.parseOrder(order(11, 25.5))).toEqual({orderId: '11', total: 25.5, currency: 'EUR', couponCodes: []});
+    expect(ConversionService.parseOrder({order: {id: 'A1', total: '10', couponCode: 'BZ-AAAA1111, X1'}})).toEqual({
+      orderId: 'A1',
+      total: 10,
+      currency: null,
+      couponCodes: ['BZ-AAAA1111'],
+    });
     expect(ConversionService.parseOrder({order: {total: 10}})).toBeNull();
     expect(ConversionService.parseOrder({})).toBeNull();
   });
@@ -70,6 +77,26 @@ describe('ConversionService', () => {
 
     const conversion = await prisma.conversion.findFirstOrThrow({where: {projectId}});
     expect(conversion.emailId).toBeNull();
+  });
+
+  it('credits the email that carried the coupon code, ahead of a later click', async () => {
+    const now = new Date();
+    const campaign = await factories.createCampaign({projectId});
+    const couponEmail = await factories.createEmail({
+      projectId,
+      contactId,
+      sourceType: EmailSourceType.WORKFLOW,
+      body: '<p>Jūsų kodas: BZ-TEST1234</p>',
+      sentAt: new Date(now.getTime() - 10 * DAY),
+    });
+    await click(EmailSourceType.CAMPAIGN, new Date(now.getTime() - DAY));
+
+    await ConversionService.onEvent(projectId, 'order.placed', contactId, order(4, 30, 'BZ-TEST1234'), now);
+
+    const conversion = await prisma.conversion.findFirstOrThrow({where: {projectId}});
+    expect(conversion.emailId).toBe(couponEmail.id);
+    expect(conversion.clickedAt).toBeNull();
+    expect(campaign.id).toBeDefined();
   });
 
   it('keeps the first record and marks cancellations once', async () => {

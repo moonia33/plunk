@@ -8,6 +8,10 @@ import {Keys} from './keys.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CACHE_TTL = 300;
 const SOURCES_LIMIT = 20;
+/** How far back an email that delivered the order's coupon code still gets credit */
+const COUPON_LOOKBACK_DAYS = 30;
+/** Shorter codes are too likely to appear in an unrelated email */
+const MIN_COUPON_LENGTH = 5;
 
 /** Order events and the status each one sets; `order.placed` records the order itself */
 export const ORDER_PLACED_EVENT = 'order.placed';
@@ -20,13 +24,15 @@ export interface ParsedOrder {
   orderId: string;
   total: number;
   currency: string | null;
+  couponCodes: string[];
 }
 
 interface Attribution {
   emailId: string;
   campaignId: string | null;
   workflowId: string | null;
-  clickedAt: Date;
+  /** Null when credited through the coupon code rather than a click */
+  clickedAt: Date | null;
 }
 
 interface FiguresRow {
@@ -45,12 +51,15 @@ export interface RevenueQuery {
 /**
  * Conversion Service
  *
- * Records shop orders from tracked `order.*` events and credits each one to the last
- * marketing email the contact clicked within the project's attribution window (last click).
+ * Records shop orders from tracked `order.*` events and credits each one to a marketing email
+ * of the contact: the latest one that carried a coupon code used in the order (within
+ * COUPON_LOOKBACK_DAYS), else the last one clicked within the project's attribution window.
+ * Many buyers copy the code without clicking, so the code is the stronger signal.
  * Transactional emails, such as a double opt-in confirmation, never get credit.
  *
  * The order payload may be `{order: {value: {...}}}` (a non-persistent event field, as the
- * PrestaShop module sends it) or `{order: {...}}`; it needs `id` and `total`.
+ * PrestaShop module sends it) or `{order: {...}}`; it needs `id` and `total`, and may carry
+ * `couponCode` (one code or several separated by commas).
  */
 export class ConversionService {
   public static parseOrder(data: Record<string, unknown> | undefined): ParsedOrder | null {
@@ -66,10 +75,19 @@ export class ConversionService {
     const total = Number(order.total);
     if (!Number.isFinite(total) || total < 0) return null;
 
+    const couponCodes =
+      typeof order.couponCode === 'string'
+        ? order.couponCode
+            .split(/[\s,;]+/)
+            .map(code => code.trim())
+            .filter(code => code.length >= MIN_COUPON_LENGTH)
+        : [];
+
     return {
       orderId: String(id),
       total: Math.round(total * 100) / 100,
       currency: typeof order.currency === 'string' && order.currency ? order.currency.toUpperCase() : null,
+      couponCodes,
     };
   }
 
@@ -79,13 +97,14 @@ export class ConversionService {
     contactId: string | undefined,
     data: Record<string, unknown> | undefined,
     at: Date,
+    reattribute = false,
   ): Promise<void> {
     if (eventName !== ORDER_PLACED_EVENT && !(eventName in STATUS_EVENTS)) return;
     const order = this.parseOrder(data);
     if (!order) return;
 
     if (eventName === ORDER_PLACED_EVENT) {
-      await this.recordOrder(projectId, contactId ?? null, order, at);
+      await this.recordOrder(projectId, contactId ?? null, order, at, reattribute);
       return;
     }
 
@@ -96,12 +115,17 @@ export class ConversionService {
     });
   }
 
-  /** Idempotent per order: a repeated `order.placed` keeps the first record */
+  /**
+   * Idempotent per order: a repeated `order.placed` keeps the first record. With
+   * `reattribute`, an existing record gets its attribution recomputed (backfill after a rule
+   * change); amount, status and time stay as recorded.
+   */
   public static async recordOrder(
     projectId: string,
     contactId: string | null,
     order: ParsedOrder,
     orderedAt: Date,
+    reattribute = false,
   ): Promise<void> {
     const project = await prisma.project.findUnique({
       where: {id: projectId},
@@ -110,8 +134,21 @@ export class ConversionService {
     if (!project) return;
 
     const attribution = contactId
-      ? await this.lastMarketingClick(projectId, contactId, orderedAt, project.attributionWindowDays)
+      ? ((await this.couponEmail(projectId, contactId, orderedAt, order.couponCodes)) ??
+        (await this.lastMarketingClick(projectId, contactId, orderedAt, project.attributionWindowDays)))
       : null;
+
+    if (reattribute) {
+      await prisma.conversion.updateMany({
+        where: {projectId, orderId: order.orderId},
+        data: {
+          emailId: attribution?.emailId ?? null,
+          campaignId: attribution?.campaignId ?? null,
+          workflowId: attribution?.workflowId ?? null,
+          clickedAt: attribution?.clickedAt ?? null,
+        },
+      });
+    }
 
     await prisma.conversion.createMany({
       data: [
@@ -130,6 +167,38 @@ export class ConversionService {
       ],
       skipDuplicates: true,
     });
+  }
+
+  /**
+   * The contact's latest marketing email, sent within COUPON_LOOKBACK_DAYS before the order,
+   * whose body contains one of the order's coupon codes. Scans only the contact's emails
+   * (emails "contactId" index); bodies are kept for 90 days, longer than the lookback.
+   */
+  public static async couponEmail(
+    projectId: string,
+    contactId: string,
+    orderedAt: Date,
+    codes: string[],
+  ): Promise<Attribution | null> {
+    if (codes.length === 0) return null;
+    const since = new Date(orderedAt.getTime() - COUPON_LOOKBACK_DAYS * DAY_MS);
+    const patterns = codes.map(code => `%${code.replace(/[\\%_]/g, char => `\\${char}`)}%`);
+    const rows = await prisma.$queryRaw<Attribution[]>`
+      SELECT em.id AS "emailId", em."campaignId" AS "campaignId", we."workflowId" AS "workflowId",
+             NULL::timestamp AS "clickedAt"
+      FROM emails em
+      LEFT JOIN workflow_executions we ON we.id = em."workflowExecutionId"
+      WHERE em."contactId" = ${contactId}
+        AND em."projectId" = ${projectId}
+        AND em."sourceType" IN ('CAMPAIGN', 'WORKFLOW')
+        AND em.headers->>'X-Plunk-Recipient-Override' IS NULL
+        AND em."sentAt" > ${since}
+        AND em."sentAt" <= ${orderedAt}
+        AND em.body LIKE ANY (${patterns}::text[])
+      ORDER BY em."sentAt" DESC
+      LIMIT 1
+    `;
+    return rows[0] ?? null;
   }
 
   /**
@@ -316,9 +385,14 @@ export class ConversionService {
 
   /**
    * Records past orders from stored `order.*` events, oldest first, in batches. Safe to run
-   * again: existing orders are skipped and status changes only apply to placed orders.
+   * again: existing orders are skipped (or, with `reattribute`, re-credited under the current
+   * rules) and status changes only apply to placed orders.
    */
-  public static async backfill(projectId?: string, batchSize = 500): Promise<{orders: number; statusChanges: number}> {
+  public static async backfill(
+    projectId?: string,
+    reattribute = false,
+    batchSize = 500,
+  ): Promise<{orders: number; statusChanges: number}> {
     let orders = 0;
     let statusChanges = 0;
     const names = [ORDER_PLACED_EVENT, ...Object.keys(STATUS_EVENTS)];
@@ -348,6 +422,7 @@ export class ConversionService {
             event.contactId ?? undefined,
             (event.data ?? undefined) as Record<string, unknown> | undefined,
             event.createdAt,
+            reattribute,
           );
           if (name === ORDER_PLACED_EVENT) orders++;
           else statusChanges++;
