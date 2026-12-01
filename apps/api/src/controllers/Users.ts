@@ -820,6 +820,11 @@ export class Users {
       await tx.apiRequest.deleteMany({
         where: {projectId: id},
       });
+
+      // Delete all recorded orders
+      await tx.conversion.deleteMany({
+        where: {projectId: id},
+      });
     });
 
     return res.status(200).json({success: true, message: 'Project reset successfully'});
