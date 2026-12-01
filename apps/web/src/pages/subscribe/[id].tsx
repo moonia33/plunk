@@ -15,7 +15,7 @@ import {
 } from '../../components/list-management/ListManagement';
 import {network} from '../../lib/network';
 import type {ContactInfo} from '../../lib/snooze';
-import {getSourceEmailId, sourceEmailQuery} from '../../lib/sourceEmail';
+import {sourceEmailQuery} from '../../lib/sourceEmail';
 
 export default function Subscribe() {
   const router = useRouter();
@@ -44,19 +44,22 @@ export default function Subscribe() {
     }
   }, [id, router.query, state, updateContact]);
 
-  // A link from an email (`?e=`) is the recipient confirming their address, so
-  // subscribe on arrival instead of asking for a second click. This runs in the
-  // browser only: link scanners that merely fetch the URL never trigger it. A
-  // hand-built link without `?e=` still shows the button.
-  const fromEmail = getSourceEmailId(router.query) !== undefined;
-  const shouldAutoConfirm = state.status === 'ready' && !state.contact.subscribed && fromEmail;
+  // `{{subscribeUrl}}` in an email carries `confirm=1`: following it is the recipient's opt-in,
+  // so subscribe on arrival instead of asking for a second click. This runs in the browser only,
+  // so link scanners that merely fetch the URL never trigger it. The marker is dropped from the
+  // URL first, so returning to this history entry later shows the button instead of
+  // re-subscribing. Links between the hosted pages carry no marker and keep the button.
+  const confirmOnArrival = router.query.confirm === '1';
+  const shouldAutoConfirm = state.status === 'ready' && !state.contact.subscribed && confirmOnArrival;
   useEffect(() => {
     if (!shouldAutoConfirm || autoConfirmTried.current) return;
     autoConfirmTried.current = true;
+    const query = Object.fromEntries(Object.entries(router.query).filter(([key]) => key !== 'confirm'));
+    void router.replace({pathname: router.pathname, query}, undefined, {shallow: true});
     void handleSubscribe();
-  }, [shouldAutoConfirm, handleSubscribe]);
+  }, [shouldAutoConfirm, handleSubscribe, router]);
 
-  if (state.status === 'loading' || (shouldAutoConfirm && !actionError)) {
+  if (state.status === 'loading' || (shouldAutoConfirm && !actionError) || (autoConfirmTried.current && subscribing)) {
     return (
       <RecipientShell page="subscribe" loading>
         <LoadingCard />
