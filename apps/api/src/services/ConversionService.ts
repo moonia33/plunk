@@ -180,7 +180,7 @@ export class ConversionService {
 
   /**
    * The contact's latest marketing email, sent within COUPON_LOOKBACK_DAYS before the order,
-   * whose body contains one of the order's coupon codes. Scans only the contact's emails
+   * whose body contains one of the order's coupon codes as a whole code. Scans only the contact's emails
    * (emails "contactId" index); bodies are kept for 90 days, longer than the lookback.
    */
   public static async couponEmail(
@@ -191,7 +191,8 @@ export class ConversionService {
   ): Promise<Attribution | null> {
     if (codes.length === 0) return null;
     const since = new Date(orderedAt.getTime() - COUPON_LOOKBACK_DAYS * DAY_MS);
-    const patterns = codes.map(code => `%${code.replace(/[\\%_]/g, char => `\\${char}`)}%`);
+    // Whole-code match: `WELCOME` must not match an email that only offers `WELCOME10`
+    const patterns = codes.map(code => `(^|[^A-Za-z0-9_-])${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9_-])`);
     const rows = await prisma.$queryRaw<Attribution[]>`
       SELECT em.id AS "emailId", em."campaignId" AS "campaignId", we."workflowId" AS "workflowId",
              NULL::timestamp AS "clickedAt"
@@ -203,7 +204,7 @@ export class ConversionService {
         AND em.headers->>'X-Plunk-Recipient-Override' IS NULL
         AND em."sentAt" > ${since}
         AND em."sentAt" <= ${orderedAt}
-        AND em.body LIKE ANY (${patterns}::text[])
+        AND em.body ~ ANY (${patterns}::text[])
       ORDER BY em."sentAt" DESC
       LIMIT 1
     `;

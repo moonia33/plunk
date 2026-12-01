@@ -99,6 +99,29 @@ describe('ConversionService', () => {
     expect(campaign.id).toBeDefined();
   });
 
+  it('matches the whole coupon code only', async () => {
+    const now = new Date();
+    const offered = await factories.createEmail({
+      projectId,
+      contactId,
+      sourceType: EmailSourceType.WORKFLOW,
+      body: '<p>Kodas: <b>WELCOME</b></p>',
+      sentAt: new Date(now.getTime() - 5 * DAY),
+    });
+    await factories.createEmail({
+      projectId,
+      contactId,
+      sourceType: EmailSourceType.WORKFLOW,
+      body: '<p>Kodas: WELCOME10</p>',
+      sentAt: new Date(now.getTime() - DAY),
+    });
+
+    await ConversionService.onEvent(projectId, 'order.placed', contactId, order(5, 12, 'WELCOME'), now);
+
+    const conversion = await prisma.conversion.findFirstOrThrow({where: {projectId}});
+    expect(conversion.emailId).toBe(offered.id);
+  });
+
   it('keeps the first record and marks cancellations once', async () => {
     const now = new Date();
     await ConversionService.onEvent(projectId, 'order.placed', contactId, order(3, 20), now);
