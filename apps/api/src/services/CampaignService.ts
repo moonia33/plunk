@@ -690,7 +690,7 @@ export class CampaignService {
           data: contactData,
           catalog: catalog.forLocale((contactData as Record<string, unknown>).locale),
           unsubscribeUrl: `${linkBase}/unsubscribe/${contact.id}`,
-          subscribeUrl: `${linkBase}/subscribe/${contact.id}`,
+          subscribeUrl: ProjectLinkService.subscribeUrl(linkBase, contact.id),
           manageUrl: `${linkBase}/manage/${contact.id}`,
         };
 

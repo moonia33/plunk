@@ -1,7 +1,7 @@
 import {Button, IconSpinner} from '@plunk/ui';
 import {Check} from 'lucide-react';
 import {useRouter} from 'next/router';
-import React, {useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 
 import {
   CardIntro,
@@ -24,8 +24,44 @@ export default function Subscribe() {
 
   const [subscribing, setSubscribing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const autoConfirmTried = useRef(false);
 
-  if (state.status === 'loading') {
+  const handleSubscribe = useCallback(async () => {
+    if (typeof id !== 'string') return;
+    try {
+      setSubscribing(true);
+      setActionError(null);
+      const data = await network.fetch<ContactInfo>(
+        'POST',
+        `/contacts/public/${id}/subscribe${sourceEmailQuery(router.query)}`,
+      );
+      updateContact(data);
+    } catch {
+      // Translated copy rather than the server's English message; see useRecipient.
+      setActionError(state.status === 'ready' ? state.translator.t('pages.common.actionFailed') : null);
+    } finally {
+      setSubscribing(false);
+    }
+  }, [id, router.query, state, updateContact]);
+
+  // `{{subscribeUrl}}` in an email carries `confirm=1`: following it is the recipient's opt-in,
+  // so subscribe on arrival instead of asking for a second click. This runs in the browser only,
+  // so link scanners that merely fetch the URL never trigger it. The marker is dropped from the
+  // URL on arrival, even when already subscribed, so reloading or returning to this history
+  // entry later shows the button instead of re-subscribing. Links between the hosted pages carry no marker and keep the button.
+  const confirmOnArrival = router.query.confirm === '1';
+  const shouldAutoConfirm = state.status === 'ready' && !state.contact.subscribed && confirmOnArrival;
+  const contactReady = state.status === 'ready';
+  const alreadySubscribed = contactReady && state.contact.subscribed;
+  useEffect(() => {
+    if (!contactReady || !confirmOnArrival || autoConfirmTried.current) return;
+    autoConfirmTried.current = true;
+    const query = Object.fromEntries(Object.entries(router.query).filter(([key]) => key !== 'confirm'));
+    void router.replace({pathname: router.pathname, query}, undefined, {shallow: true});
+    if (!alreadySubscribed) void handleSubscribe();
+  }, [contactReady, confirmOnArrival, alreadySubscribed, handleSubscribe, router]);
+
+  if (state.status === 'loading' || (shouldAutoConfirm && !actionError) || (autoConfirmTried.current && subscribing)) {
     return (
       <RecipientShell page="subscribe" loading>
         <LoadingCard />
@@ -42,23 +78,6 @@ export default function Subscribe() {
   }
 
   const {contact, translator} = state;
-
-  const handleSubscribe = async () => {
-    try {
-      setSubscribing(true);
-      setActionError(null);
-      const data = await network.fetch<ContactInfo>(
-        'POST',
-        `/contacts/public/${id as string}/subscribe${sourceEmailQuery(router.query)}`,
-      );
-      updateContact(data);
-    } catch {
-      // Translated copy rather than the server's English message; see useRecipient.
-      setActionError(translator.t('pages.common.actionFailed'));
-    } finally {
-      setSubscribing(false);
-    }
-  };
 
   if (contact.subscribed) {
     return (

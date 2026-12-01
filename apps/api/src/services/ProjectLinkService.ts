@@ -24,11 +24,19 @@ export class ProjectLinkService {
     return linkDomain ? `https://${linkDomain}` : DASHBOARD_URI;
   }
 
+  /**
+   * `{{subscribeUrl}}`. `confirm=1` marks a link the recipient got by email: following it is the
+   * opt-in, so the page subscribes on arrival instead of asking for a second click.
+   */
+  public static subscribeUrl(base: string, contactId: string): string {
+    return `${base}/subscribe/${contactId}?confirm=1`;
+  }
+
   public static async links(projectId: string, contactId: string) {
     const base = await this.base(projectId);
     return {
       unsubscribeUrl: `${base}/unsubscribe/${contactId}`,
-      subscribeUrl: `${base}/subscribe/${contactId}`,
+      subscribeUrl: this.subscribeUrl(base, contactId),
       manageUrl: `${base}/manage/${contactId}`,
     };
   }

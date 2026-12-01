@@ -208,7 +208,7 @@ export async function processEmailJob(emailId: string): Promise<void> {
         ...contactData,
         data: contactData,
         unsubscribeUrl: withSourceEmail(`${linkBase}/unsubscribe/${email.contact.id}`, emailId),
-        subscribeUrl: withSourceEmail(`${linkBase}/subscribe/${email.contact.id}`, emailId),
+        subscribeUrl: withSourceEmail(ProjectLinkService.subscribeUrl(linkBase, email.contact.id), emailId),
         manageUrl: withSourceEmail(`${linkBase}/manage/${email.contact.id}`, emailId),
       },
     });
