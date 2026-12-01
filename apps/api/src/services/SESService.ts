@@ -9,6 +9,7 @@ import {
   MAIL_FROM_SUBDOMAIN,
   SES_CONFIGURATION_SET,
   SES_CONFIGURATION_SET_NO_TRACKING,
+  SES_TRACKING_CONFIGURATION_SETS,
   TRACKING_TOGGLE_ENABLED,
 } from '../app/constants.js';
 import {
@@ -109,6 +110,43 @@ function breakLongLines(input: string, maxLineLength: number): string {
     result.push(input.substring(i, i + maxLineLength));
   }
   return result.join('\n');
+}
+
+/**
+ * Parses `domain=set,domain=set` into lowercase domain → configuration set pairs.
+ * Malformed entries are skipped.
+ */
+export function parseTrackingConfigurationSets(value: string): Map<string, string> {
+  const sets = new Map<string, string>();
+  for (const entry of value.split(',')) {
+    const [domain, name] = entry.split('=').map(part => part?.trim() ?? '');
+    if (domain && name) {
+      sets.set(domain.toLowerCase().replace(/\.$/, ''), name);
+    }
+  }
+  return sets;
+}
+
+const trackingConfigurationSets = parseTrackingConfigurationSets(SES_TRACKING_CONFIGURATION_SETS);
+
+/**
+ * The tracking configuration set for a sender: the one mapped to the sender's domain or the
+ * closest parent domain in SES_TRACKING_CONFIGURATION_SETS, else SES_CONFIGURATION_SET.
+ */
+export function trackingConfigurationSetFor(
+  fromEmail: string,
+  sets: Map<string, string> = trackingConfigurationSets,
+): string {
+  let domain = fromEmail.slice(fromEmail.lastIndexOf('@') + 1).toLowerCase();
+  while (domain) {
+    const name = sets.get(domain);
+    if (name) {
+      return name;
+    }
+    const dot = domain.indexOf('.');
+    domain = dot === -1 ? '' : domain.slice(dot + 1);
+  }
+  return SES_CONFIGURATION_SET;
 }
 
 /**
@@ -249,7 +287,7 @@ ${breakLongLines(attachment.content, 76)}`;
   // Determine which configuration set to use
   // Only use NO_TRACKING if tracking toggle is enabled AND tracking is disabled
   const configurationSetName =
-    TRACKING_TOGGLE_ENABLED && !tracking ? SES_CONFIGURATION_SET_NO_TRACKING : SES_CONFIGURATION_SET;
+    TRACKING_TOGGLE_ENABLED && !tracking ? SES_CONFIGURATION_SET_NO_TRACKING : trackingConfigurationSetFor(from.email);
 
   // Send via SES
   const response = await ses.sendRawEmail({
@@ -365,6 +403,9 @@ export const verifyConfigurationSets = async (): Promise<void> => {
   const sets: {envVar: string; name: string}[] = [{envVar: 'SES_CONFIGURATION_SET', name: SES_CONFIGURATION_SET}];
   if (TRACKING_TOGGLE_ENABLED) {
     sets.push({envVar: 'SES_CONFIGURATION_SET_NO_TRACKING', name: SES_CONFIGURATION_SET_NO_TRACKING});
+  }
+  for (const name of new Set(trackingConfigurationSets.values())) {
+    sets.push({envVar: 'SES_TRACKING_CONFIGURATION_SETS', name});
   }
 
   for (const {envVar, name} of sets) {
