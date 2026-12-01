@@ -117,8 +117,9 @@ export class ConversionService {
 
   /**
    * Idempotent per order: a repeated `order.placed` keeps the first record. With
-   * `reattribute`, an existing record gets its attribution recomputed (backfill after a rule
-   * change); amount, status and time stay as recorded.
+   * `reattribute`, an existing record is re-credited as of its recorded order time (backfill
+   * after a rule change); amount, status and time stay as recorded, and a record is never
+   * stripped of its credit, since older email bodies may have been cleared since.
    */
   public static async recordOrder(
     projectId: string,
@@ -133,12 +134,20 @@ export class ConversionService {
     });
     if (!project) return;
 
+    const existing = reattribute
+      ? await prisma.conversion.findUnique({
+          where: {projectId_orderId: {projectId, orderId: order.orderId}},
+          select: {orderedAt: true},
+        })
+      : null;
+    const at = existing?.orderedAt ?? orderedAt;
+
     const attribution = contactId
-      ? ((await this.couponEmail(projectId, contactId, orderedAt, order.couponCodes)) ??
-        (await this.lastMarketingClick(projectId, contactId, orderedAt, project.attributionWindowDays)))
+      ? ((await this.couponEmail(projectId, contactId, at, order.couponCodes)) ??
+        (await this.lastMarketingClick(projectId, contactId, at, project.attributionWindowDays)))
       : null;
 
-    if (reattribute) {
+    if (existing && attribution) {
       await prisma.conversion.updateMany({
         where: {projectId, orderId: order.orderId},
         data: {
