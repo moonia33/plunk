@@ -36,6 +36,7 @@ import {CampaignAudienceType, CampaignStatus, TemplateType} from '@plunk/db';
 import {CampaignSchemas, detectUnsubscribeSignal} from '@plunk/shared';
 import {AnimatedNumber} from '../../components/AnimatedNumber';
 import {CampaignRecipientsSheet} from '../../components/CampaignRecipientsSheet';
+import {SourceRevenueLine} from '../../components/RevenueCard';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {EmailSettings} from '../../components/EmailSettings';
 import {EmailEditor} from '../../components/EmailEditor';
@@ -1383,6 +1384,9 @@ export default function CampaignDetailsPage() {
                   {lostContacts === 1 ? 'receives' : 'receive'} marketing from this project.
                 </p>
               )}
+              <div className="border-t border-neutral-100 pt-4 empty:hidden">
+                <SourceRevenueLine path={`/analytics/revenue/campaigns/${c.id}`} sent={s.sentCount} />
+              </div>
             </CardContent>
           </Card>
         )}

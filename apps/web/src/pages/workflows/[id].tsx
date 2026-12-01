@@ -27,6 +27,7 @@ import {
 } from '@plunk/ui';
 import type {Workflow, WorkflowExecution, WorkflowStep, WorkflowTransition} from '@plunk/db';
 import {DashboardLayout} from '../../components/DashboardLayout';
+import {SourceRevenueLine} from '../../components/RevenueCard';
 import {
   entryRuleError,
   entryRuleOf,
@@ -443,6 +444,8 @@ export default function WorkflowEditorPage() {
             </Button>
           </div>
         </div>
+
+        <SourceRevenueLine path={typeof id === 'string' ? `/analytics/revenue/workflows/${id}` : null} />
 
         {/* Active Executions Warning Banner */}
         {activeExecutionsCount > 0 && (
