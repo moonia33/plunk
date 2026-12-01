@@ -108,6 +108,9 @@ export const SES_CONFIGURATION_SET_NO_TRACKING = validateEnv(
 );
 // Check if no-tracking configuration set was explicitly provided (not using default)
 export const TRACKING_TOGGLE_ENABLED = process.env.SES_CONFIGURATION_SET_NO_TRACKING !== undefined;
+// Tracking configuration set per sender domain, e.g. `info.shop.com=plunk-tracking-shop,...`. Lets each
+// brand use its own SES custom redirect domain for click/open links; other domains use SES_CONFIGURATION_SET.
+export const SES_TRACKING_CONFIGURATION_SETS = validateEnv('SES_TRACKING_CONFIGURATION_SETS', '');
 
 // SMTP Server Configuration (optional)
 // SMTP server can run with or without a domain (runs without TLS in dev mode)
