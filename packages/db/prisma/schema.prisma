@@ -53,13 +53,13 @@ model Project {
   // Card verification: Checkout saves the card while the customer is present, which proves
   // nothing about whether it accepts the merchant-initiated renewal a month later. A single
   // off-session charge at activation tests that directly. See CardVerificationService.
-  cardVerification       CardVerificationStatus?
-  cardVerificationIntent String? // PaymentIntent of the last attempt, for support/debugging
-  cardVerificationAt     DateTime? // When the current status was set; drives the reconciliation sweep
-  cardVerificationSession String? // Attempt key (checkout session, or payment method on a card change); a retry reuses its Stripe idempotency key
+  cardVerification              CardVerificationStatus?
+  cardVerificationIntent        String? // PaymentIntent of the last attempt, for support/debugging
+  cardVerificationAt            DateTime? // When the current status was set; drives the reconciliation sweep
+  cardVerificationSession       String? // Attempt key (checkout session, or payment method on a card change); a retry reuses its Stripe idempotency key
   cardVerificationPaymentMethod String? // Card the current attempt tests; dedupes the webhooks a single card change fires
-  cardVerificationFingerprint String? // Fingerprint of the last verified card, so re-adding the same card skips a charge
-  cardVerificationAttempts Int @default(0) // Sweep retries spent; bounds them and marks escalation
+  cardVerificationFingerprint   String? // Fingerprint of the last verified card, so re-adding the same card skips a charge
+  cardVerificationAttempts      Int                     @default(0) // Sweep retries spent; bounds them and marks escalation
 
   // Billing Limits (per calendar month, null = unlimited)
   billingLimitWorkflows     Int? // Max workflow emails per month
@@ -81,14 +81,15 @@ model Project {
 
   // Marketing send policy, applied to workflow SEND_EMAIL steps (campaigns count toward it).
   // 0/null turns a rule off.
-  smartSendingHours Int     @default(0) // Skip/delay a marketing email if one was sent within this many hours
-  weeklyEmailCap    Int     @default(0) // Max marketing emails per contact in a rolling 7 days
+  smartSendingHours Int    @default(0) // Skip/delay a marketing email if one was sent within this many hours
+  weeklyEmailCap    Int    @default(0) // Max marketing emails per contact in a rolling 7 days
   quietHoursStart   Int? // Hour (0-23) quiet hours begin, in `timezone`
   quietHoursEnd     Int? // Hour (0-23) quiet hours end, in `timezone`
-  timezone          String  @default("Europe/Vilnius")
+  timezone          String @default("Europe/Vilnius")
 
-  linkDomain String? @unique // Hostname (CNAME to the dashboard) for subscribe/unsubscribe/manage links; null uses DASHBOARD_URI
-  trackSubscribesNew Boolean @default(true) // Whether /v1/track creates unknown contacts as subscribed; existing contacts are never changed
+  linkDomain            String? @unique // Hostname (CNAME to the dashboard) for subscribe/unsubscribe/manage links; null uses DASHBOARD_URI
+  trackSubscribesNew    Boolean @default(true) // Whether /v1/track creates unknown contacts as subscribed; existing contacts are never changed
+  attributionWindowDays Int     @default(5) // An order is credited to the last marketing email the contact clicked this many days before it
 
   // Relations
   members     Membership[]
@@ -103,6 +104,7 @@ model Project {
   apiRequests ApiRequest[]
   products    Product[]
   forms       Form[]
+  conversions Conversion[]
 
   idempotencyKeys IdempotencyKey[]
   throttleClaims  ThrottleClaim[]
@@ -187,7 +189,7 @@ model Form {
   /// Per-locale texts: { lt: { title, body, button, successTitle, successBody, consentText, ... }, ... }
   content        Json
   /// Bumped whenever the consent text changes; stored with each signup
-  consentVersion Int  @default(1)
+  consentVersion Int   @default(1)
   /// Optional second step: [{ key, label: {lt: ...}, options: [{ value, label: {lt: ...} }] }]
   fields         Json?
   /// Display rules: trigger, delay, scroll, URL include/exclude, locales, audience, dismissDays
@@ -446,15 +448,15 @@ model Campaign {
   scheduledFor DateTime?
 
   // Stats (computed)
-  totalRecipients Int @default(0)
-  sentCount       Int @default(0)
-  deliveredCount  Int @default(0)
-  openedCount     Int @default(0)
-  clickedCount    Int @default(0)
-  bouncedCount    Int @default(0)
+  totalRecipients   Int @default(0)
+  sentCount         Int @default(0)
+  deliveredCount    Int @default(0)
+  openedCount       Int @default(0)
+  clickedCount      Int @default(0)
+  bouncedCount      Int @default(0)
   // Recipients who reported this campaign as spam. Traced to the exact email by
   // the SES complaint webhook, which stamps Email.complainedAt.
-  complainedCount Int @default(0)
+  complainedCount   Int @default(0)
   // Recipients who opted out from this campaign's mail. Counts deliberate
   // unsubscribes only; bounce- and complaint-driven suppression is reported by
   // bouncedCount and complainedCount, and would otherwise be counted twice.
@@ -784,6 +786,47 @@ model Email {
   @@index([contactId, bouncedAt]) // For email activity segment queries
   @@index([contactId, complainedAt]) // For email activity segment queries
   @@map("emails")
+}
+
+/// A shop order, recorded from the `order.placed` event and credited to the last marketing
+/// email (campaign, or workflow email with a MARKETING template) the contact clicked within
+/// the project's attribution window. Unattributed orders are kept too: they are the total the
+/// email share is measured against. Cancelling or refunding an order changes `status` only,
+/// so revenue stays gross and the lost part can be shown next to it.
+model Conversion {
+  id String @id @default(uuid())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+
+  orderId   String // The shop's order id
+  contactId String?
+  total     Decimal          @db.Decimal(14, 2)
+  currency  String?
+  orderedAt DateTime
+  status    ConversionStatus @default(PLACED)
+  statusAt  DateTime?
+
+  // Attribution; all null when no marketing email was clicked within the window
+  emailId    String?
+  campaignId String?
+  workflowId String?
+  clickedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, orderId])
+  @@index([projectId, orderedAt])
+  @@index([campaignId])
+  @@index([workflowId, orderedAt])
+  @@map("conversions")
+}
+
+enum ConversionStatus {
+  PLACED
+  CANCELLED
+  REFUNDED
 }
 
 // ============================================
