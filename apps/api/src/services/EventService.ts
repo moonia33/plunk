@@ -8,6 +8,8 @@ import {prisma} from '../database/prisma.js';
 import {redis} from '../database/redis.js';
 import {Keys} from './keys.js';
 
+import {ConversionService} from './ConversionService.js';
+
 import {WorkflowEntryService} from './WorkflowEntryService.js';
 import {WorkflowExecutionService} from './WorkflowExecutionService.js';
 
@@ -37,6 +39,11 @@ export class EventService {
         data: data ? toPrismaJson(data) : undefined,
       },
     });
+
+    // Order events feed revenue attribution; a failure there must not lose the event
+    await ConversionService.onEvent(projectId, eventName, contactId, data, event.createdAt).catch((error: unknown) =>
+      signale.error('[EventService] Failed to record conversion:', error),
+    );
 
     // End runs this event exits first, so a workflow it also triggers still starts
     if (contactId) {

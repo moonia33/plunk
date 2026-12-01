@@ -7,7 +7,7 @@ import {
   CardTitle,
   Skeleton,
 } from '@plunk/ui';
-import type {Activity, ActivityStats, CursorPaginatedResponse} from '@plunk/types';
+import type {Activity, ActivityStats, AnalyticsRevenue, CursorPaginatedResponse} from '@plunk/types';
 import {AnimatePresence, motion} from 'framer-motion';
 import {
   AlertCircle,
@@ -39,6 +39,7 @@ import {ApiKeyDisplay} from '../components/ApiKeyDisplay';
 import {DashboardLayout} from '../components/DashboardLayout';
 import {HomeNotice} from '../components/HomeNotice';
 import {QuickStart} from '../components/QuickStart';
+import {RevenueCard} from '../components/RevenueCard';
 import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
 import {useDashboardStats} from '../lib/hooks/useDashboardStats';
 import {useOnboardingPath} from '../lib/hooks/useOnboardingPath';
@@ -278,6 +279,22 @@ export default function Index() {
     sixtyDaysAgo.setUTCDate(today.getUTCDate() - 60);
     return `/activity/stats?startDate=${encodeURIComponent(sixtyDaysAgo.toISOString())}&endDate=${encodeURIComponent(thirtyDaysAgo.toISOString())}`;
   }, []);
+  // Sales from email over the last 30 whole days plus today; replaces Quick Start once the
+  // project has reported an order. Day bounds keep the server-side cache key stable.
+  const revenueUrl = useMemo(() => {
+    const tomorrow = new Date();
+    tomorrow.setUTCHours(0, 0, 0, 0);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const from = new Date(tomorrow);
+    from.setUTCDate(tomorrow.getUTCDate() - 30);
+    return `/analytics/revenue?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(tomorrow.toISOString())}`;
+  }, []);
+  const {data: revenue} = useSWR<AnalyticsRevenue>(revenueUrl, {
+    revalidateOnFocus: false,
+    dedupingInterval: 5 * 60 * 1000,
+  });
+  const hasSales = Boolean(revenue && revenue.current.total.orders + revenue.previous.total.orders > 0);
+
   const {data: previousStats} = useSWR<ActivityStats>(previousRangeUrl, {
     revalidateOnFocus: false,
     dedupingInterval: 5 * 60 * 1000,
@@ -332,7 +349,7 @@ export default function Index() {
     const w = window as unknown as {__plunkHi?: boolean};
     if (w.__plunkHi) return;
     w.__plunkHi = true;
-    // eslint-disable-next-line no-console
+     
     console.log(
       '%cPlunk%c  Built for developers who care about email.\nFound a rough edge? support@useplunk.com',
       'font: 600 14px ui-sans-serif, system-ui; color: #0a0a0a; background: #f5f5f5; padding: 2px 8px; border-radius: 4px;',
@@ -518,7 +535,16 @@ export default function Index() {
               row height so the layout doesn't reflow as Quick Start steps are
               completed. Both cards scroll internally. */}
           <div className={`grid grid-cols-1 gap-6 ${bannerActive ? '' : 'lg:grid-cols-2 lg:h-[480px]'}`}>
-            {!bannerActive && <QuickStart setupState={setupState} isLoading={isLoadingSetupState} />}
+            {!bannerActive &&
+              (hasSales && revenue ? (
+                <div className="lg:relative">
+                  <div className="h-full lg:absolute lg:inset-0">
+                    <RevenueCard revenue={revenue} />
+                  </div>
+                </div>
+              ) : (
+                <QuickStart setupState={setupState} isLoading={isLoadingSetupState} />
+              ))}
 
             <div className={!bannerActive ? 'lg:relative' : ''}>
               <Card

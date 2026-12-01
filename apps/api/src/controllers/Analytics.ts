@@ -5,6 +5,7 @@ import type {NextFunction, Request, Response} from 'express';
 import {type FieldError, ValidationError} from '../exceptions/index.js';
 import {requireAuth, requireEmailVerified} from '../middleware/auth.js';
 import {type AnalyticsQuery, AnalyticsService} from '../services/AnalyticsService.js';
+import {ConversionService} from '../services/ConversionService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
 const STREAMS: AnalyticsStream[] = ['ALL', 'TRANSACTIONAL', 'CAMPAIGN', 'WORKFLOW'];
@@ -84,6 +85,43 @@ export class Analytics {
   @CatchAsync
   public async getOverview(req: Request, res: Response, _next: NextFunction) {
     return res.status(200).json(await AnalyticsService.getOverview(parseQuery(req, res)));
+  }
+
+  /**
+   * GET /analytics/revenue
+   * Orders and revenue for the period and the one before it, the part credited to marketing
+   * email clicks, and the campaigns and workflows they are credited to
+   */
+  @Get('revenue')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async getRevenue(req: Request, res: Response, _next: NextFunction) {
+    const {projectId, from, to} = parseQuery(req, res);
+    return res.status(200).json(await ConversionService.getRevenue({projectId, from, to}));
+  }
+
+  /**
+   * GET /analytics/revenue/campaigns/:id
+   * All-time orders and revenue credited to one campaign
+   */
+  @Get('revenue/campaigns/:id')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async getCampaignRevenue(req: Request, res: Response, _next: NextFunction) {
+    const campaignId = String(req.params.id);
+    return res.status(200).json(await ConversionService.getSourceRevenue(res.locals.auth.projectId, {campaignId}));
+  }
+
+  /**
+   * GET /analytics/revenue/workflows/:id
+   * All-time orders and revenue credited to one workflow
+   */
+  @Get('revenue/workflows/:id')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async getWorkflowRevenue(req: Request, res: Response, _next: NextFunction) {
+    const workflowId = String(req.params.id);
+    return res.status(200).json(await ConversionService.getSourceRevenue(res.locals.auth.projectId, {workflowId}));
   }
 
   /**

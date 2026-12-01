@@ -155,3 +155,42 @@ export interface AnalyticsTopEvent {
 export interface AnalyticsTopEvents {
   events: AnalyticsTopEvent[];
 }
+
+/** Orders and their gross value; `lost*` is the cancelled or refunded part of the same orders */
+export interface RevenueFigures {
+  orders: number;
+  revenue: number;
+  lostOrders: number;
+  lostRevenue: number;
+}
+
+export interface AnalyticsRevenuePeriod {
+  /** Every order the shop reported */
+  total: RevenueFigures;
+  /** Orders credited to a marketing email click within the attribution window */
+  email: RevenueFigures;
+  /** Campaign and workflow emails sent in the period */
+  marketingEmailsSent: number;
+}
+
+export interface AnalyticsRevenueSource extends RevenueFigures {
+  kind: 'campaign' | 'workflow';
+  id: string;
+  name: string;
+}
+
+/** GET /analytics/revenue */
+export interface AnalyticsRevenue {
+  /** Currency of the figures; the project's most used one when orders come in several */
+  currency: string | null;
+  attributionWindowDays: number;
+  current: AnalyticsRevenuePeriod;
+  previous: AnalyticsRevenuePeriod;
+  sources: AnalyticsRevenueSource[];
+}
+
+/** GET /analytics/revenue/campaigns/:id and /analytics/revenue/workflows/:id (all time) */
+export interface SourceRevenue extends RevenueFigures {
+  currency: string | null;
+  attributionWindowDays: number;
+}

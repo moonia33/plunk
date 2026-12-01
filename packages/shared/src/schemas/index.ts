@@ -113,6 +113,7 @@ export const ProjectSchemas = {
         .optional(),
     ),
     trackSubscribesNew: z.boolean().optional(),
+    attributionWindowDays: z.number().int().min(1).max(30).optional(),
     smartSendingHours: z.number().int().min(0).max(168).optional(),
     weeklyEmailCap: z.number().int().min(0).max(100).optional(),
     quietHoursStart: z.number().int().min(0).max(23).nullable().optional(),

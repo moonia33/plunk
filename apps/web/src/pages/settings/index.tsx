@@ -211,6 +211,7 @@ export default function Settings() {
       language: activeProject?.language || 'en',
       linkDomain: activeProject?.linkDomain ?? null,
       trackSubscribesNew: activeProject?.trackSubscribesNew ?? true,
+      attributionWindowDays: activeProject?.attributionWindowDays ?? 5,
       ...sendPolicyOf(activeProject),
     },
   });
@@ -224,6 +225,7 @@ export default function Settings() {
         language: activeProject.language || 'en',
         linkDomain: activeProject.linkDomain ?? null,
         trackSubscribesNew: activeProject.trackSubscribesNew ?? true,
+        attributionWindowDays: activeProject.attributionWindowDays ?? 5,
         ...sendPolicyOf(activeProject),
       });
     }
@@ -565,6 +567,30 @@ export default function Settings() {
                               <FormControl>
                                 <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
                               </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="attributionWindowDays"
+                          render={({field}) => (
+                            <FormItem className="mt-4">
+                              <FormLabel>Sales attribution window (days)</FormLabel>
+                              <FormControl>
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  max={30}
+                                  className="max-w-[8rem]"
+                                  value={field.value ?? ''}
+                                  onChange={e => field.onChange(e.target.value === '' ? 5 : Number(e.target.value))}
+                                />
+                              </FormControl>
+                              <FormDescription>
+                                An order counts as sales from email when the contact clicked a marketing email this many
+                                days before it. Applies to new orders.
+                              </FormDescription>
+                              <FormMessage />
                             </FormItem>
                           )}
                         />
