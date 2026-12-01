@@ -1,7 +1,7 @@
 import {Button, IconSpinner} from '@plunk/ui';
 import {Check} from 'lucide-react';
 import {useRouter} from 'next/router';
-import React, {useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 
 import {
   CardIntro,
@@ -15,7 +15,7 @@ import {
 } from '../../components/list-management/ListManagement';
 import {network} from '../../lib/network';
 import type {ContactInfo} from '../../lib/snooze';
-import {sourceEmailQuery} from '../../lib/sourceEmail';
+import {getSourceEmailId, sourceEmailQuery} from '../../lib/sourceEmail';
 
 export default function Subscribe() {
   const router = useRouter();
@@ -24,8 +24,39 @@ export default function Subscribe() {
 
   const [subscribing, setSubscribing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const autoConfirmTried = useRef(false);
 
-  if (state.status === 'loading') {
+  const handleSubscribe = useCallback(async () => {
+    if (typeof id !== 'string') return;
+    try {
+      setSubscribing(true);
+      setActionError(null);
+      const data = await network.fetch<ContactInfo>(
+        'POST',
+        `/contacts/public/${id}/subscribe${sourceEmailQuery(router.query)}`,
+      );
+      updateContact(data);
+    } catch {
+      // Translated copy rather than the server's English message; see useRecipient.
+      setActionError(state.status === 'ready' ? state.translator.t('pages.common.actionFailed') : null);
+    } finally {
+      setSubscribing(false);
+    }
+  }, [id, router.query, state, updateContact]);
+
+  // A link from an email (`?e=`) is the recipient confirming their address, so
+  // subscribe on arrival instead of asking for a second click. This runs in the
+  // browser only: link scanners that merely fetch the URL never trigger it. A
+  // hand-built link without `?e=` still shows the button.
+  const fromEmail = getSourceEmailId(router.query) !== undefined;
+  const shouldAutoConfirm = state.status === 'ready' && !state.contact.subscribed && fromEmail;
+  useEffect(() => {
+    if (!shouldAutoConfirm || autoConfirmTried.current) return;
+    autoConfirmTried.current = true;
+    void handleSubscribe();
+  }, [shouldAutoConfirm, handleSubscribe]);
+
+  if (state.status === 'loading' || (shouldAutoConfirm && !actionError)) {
     return (
       <RecipientShell page="subscribe" loading>
         <LoadingCard />
@@ -42,23 +73,6 @@ export default function Subscribe() {
   }
 
   const {contact, translator} = state;
-
-  const handleSubscribe = async () => {
-    try {
-      setSubscribing(true);
-      setActionError(null);
-      const data = await network.fetch<ContactInfo>(
-        'POST',
-        `/contacts/public/${id as string}/subscribe${sourceEmailQuery(router.query)}`,
-      );
-      updateContact(data);
-    } catch {
-      // Translated copy rather than the server's English message; see useRecipient.
-      setActionError(translator.t('pages.common.actionFailed'));
-    } finally {
-      setSubscribing(false);
-    }
-  };
 
   if (contact.subscribed) {
     return (
