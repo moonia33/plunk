@@ -1,5 +1,5 @@
 import {describe, expect, it, vi, beforeEach} from 'vitest';
-import {EmailSourceType, TemplateType} from '@plunk/db';
+import {EmailSourceType} from '@plunk/db';
 import {ConversionService} from '../ConversionService';
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 
@@ -26,16 +26,17 @@ describe('ConversionService', () => {
     contactId = (await factories.createContact({projectId})).id;
   });
 
-  async function click(sourceType: EmailSourceType, at: Date, templateType?: TemplateType) {
-    const template = templateType ? await factories.createTemplate({projectId, type: templateType}) : null;
+  async function click(sourceType: EmailSourceType, at: Date, recipientOverride?: string) {
     const campaign = sourceType === EmailSourceType.CAMPAIGN ? await factories.createCampaign({projectId}) : null;
     const email = await factories.createEmail({
       projectId,
       contactId,
       sourceType,
-      templateId: template?.id ?? null,
       campaignId: campaign?.id ?? null,
     });
+    if (recipientOverride) {
+      await prisma.email.update({where: {id: email.id}, data: {headers: {'X-Plunk-Recipient-Override': recipientOverride}}});
+    }
     await prisma.event.create({data: {projectId, contactId, emailId: email.id, name: 'email.click', createdAt: at}});
     return {email, campaign};
   }
@@ -59,9 +60,10 @@ describe('ConversionService', () => {
     expect(Number(conversion.total)).toBe(40);
   });
 
-  it('ignores transactional emails and clicks outside the window', async () => {
+  it('ignores transactional emails, custom recipients and clicks outside the window', async () => {
     const now = new Date();
-    await click(EmailSourceType.WORKFLOW, new Date(now.getTime() - DAY), TemplateType.TRANSACTIONAL);
+    await click(EmailSourceType.TRANSACTIONAL, new Date(now.getTime() - DAY));
+    await click(EmailSourceType.WORKFLOW, new Date(now.getTime() - DAY), 'owner@example.com');
     await click(EmailSourceType.CAMPAIGN, new Date(now.getTime() - 6 * DAY));
 
     await ConversionService.onEvent(projectId, 'order.placed', contactId, order(2, 15), now);

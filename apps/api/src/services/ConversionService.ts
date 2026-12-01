@@ -133,8 +133,10 @@ export class ConversionService {
   }
 
   /**
-   * The contact's latest click on a campaign email or a workflow email with a MARKETING
-   * template, in (orderedAt - window, orderedAt]. Served by the events
+   * The contact's latest click on a marketing email, in (orderedAt - window, orderedAt].
+   * The email's sourceType is its send-time classification (a workflow email with a
+   * transactional template is sent as TRANSACTIONAL). Emails sent to a custom workflow
+   * recipient are skipped: someone else clicked them. Served by the events
    * ("contactId", "name", "createdAt") index.
    */
   public static async lastMarketingClick(
@@ -151,14 +153,14 @@ export class ConversionService {
              ev."createdAt" AS "clickedAt"
       FROM events ev
       JOIN emails em ON em.id = ev."emailId"
-      LEFT JOIN templates t ON t.id = em."templateId"
       LEFT JOIN workflow_executions we ON we.id = em."workflowExecutionId"
       WHERE ev."contactId" = ${contactId}
         AND ev.name = 'email.click'
         AND ev."createdAt" > ${since}
         AND ev."createdAt" <= ${orderedAt}
         AND em."projectId" = ${projectId}
-        AND (em."sourceType" = 'CAMPAIGN' OR (em."sourceType" = 'WORKFLOW' AND t.type = 'MARKETING'))
+        AND em."sourceType" IN ('CAMPAIGN', 'WORKFLOW')
+        AND em.headers->>'X-Plunk-Recipient-Override' IS NULL
       ORDER BY ev."createdAt" DESC
       LIMIT 1
     `;
@@ -207,21 +209,26 @@ export class ConversionService {
     projectId: string,
     source: {campaignId: string} | {workflowId: string},
   ): Promise<SourceRevenue> {
-    const [project, currency] = await Promise.all([
-      prisma.project.findUnique({where: {id: projectId}, select: {attributionWindowDays: true}}),
-      this.mainCurrency(projectId),
-    ]);
+    const project = await prisma.project.findUnique({where: {id: projectId}, select: {attributionWindowDays: true}});
     const bySource =
       'campaignId' in source
         ? Prisma.sql`"campaignId" = ${source.campaignId}`
         : Prisma.sql`"workflowId" = ${source.workflowId}`;
 
-    const [row] = await prisma.$queryRaw<FiguresRow[]>`
-      SELECT ${figuresSql}
+    // All time, in the currency most of the source's orders were placed in
+    const [row] = await prisma.$queryRaw<(FiguresRow & {currency: string | null})[]>`
+      SELECT currency, ${figuresSql}
       FROM conversions
-      WHERE ${bySource} AND "projectId" = ${projectId} AND ${currencySql(currency)}
+      WHERE ${bySource} AND "projectId" = ${projectId}
+      GROUP BY currency
+      ORDER BY count(*) DESC
+      LIMIT 1
     `;
-    return {currency, attributionWindowDays: project?.attributionWindowDays ?? 5, ...toFigures(row)};
+    return {
+      currency: row?.currency ?? null,
+      attributionWindowDays: project?.attributionWindowDays ?? 5,
+      ...toFigures(row),
+    };
   }
 
   private static async mainCurrency(projectId: string): Promise<string | null> {
