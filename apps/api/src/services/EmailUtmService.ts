@@ -58,9 +58,13 @@ export function addUtmParams(
   return html.replace(HREF_RE, (match, prefix: string, dq: string | undefined, sq: string | undefined) => {
     const quote = dq !== undefined ? '"' : "'";
     const href = (dq ?? sq) as string;
+    const decoded = href.replace(/&(?:amp|#38|#x26);/gi, '&');
+    if (/&(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);/i.test(decoded)) {
+      return match;
+    }
     let url: URL;
     try {
-      url = new URL(href.replace(/&(?:amp|#38|#x26);/gi, '&'));
+      url = new URL(decoded);
     } catch {
       return match;
     }

@@ -49,6 +49,11 @@ describe('EmailUtmService', () => {
     expect(addUtmParams(html, ctx, domains)).toBe(html);
   });
 
+  it('leaves links with other HTML entities untouched', () => {
+    const html = `<a href="https://shop.lt/search?q=it's &quot;big&quot;&amp;p=2">x</a>`;
+    expect(addUtmParams(html, {campaign: 'News'}, domains)).toBe(html);
+  });
+
   it('does nothing without domains or campaign', () => {
     const html = '<a href="https://shop.lt/">a</a>';
     expect(addUtmParams(html, ctx, [])).toBe(html);
