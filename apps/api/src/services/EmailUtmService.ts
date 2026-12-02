@@ -36,7 +36,7 @@ function hostMatches(host: string, domains: string[]): boolean {
   return domains.some(d => h === d || h.endsWith(`.${d}`));
 }
 
-const HREF_RE = /(<a\b[^>]*?\bhref\s*=\s*)(["'])(https?:\/\/[^"']+)\2/gi;
+const HREF_RE = /(<a\b[^>]*?\shref\s*=\s*)(?:"(https?:\/\/[^"]+)"|'(https?:\/\/[^']+)')/gi;
 
 /**
  * Adds `utm_source=plunk&utm_medium=email&utm_campaign=…&utm_content=…` to every link in
@@ -55,10 +55,12 @@ export function addUtmParams(
   }
   const content = context.content ? utmSlug(context.content) : '';
 
-  return html.replace(HREF_RE, (match, prefix: string, quote: string, href: string) => {
+  return html.replace(HREF_RE, (match, prefix: string, dq: string | undefined, sq: string | undefined) => {
+    const quote = dq !== undefined ? '"' : "'";
+    const href = (dq ?? sq) as string;
     let url: URL;
     try {
-      url = new URL(href.replace(/&amp;/g, '&'));
+      url = new URL(href.replace(/&(?:amp|#38|#x26);/gi, '&'));
     } catch {
       return match;
     }
@@ -71,6 +73,7 @@ export function addUtmParams(
     if (content) {
       url.searchParams.set('utm_content', content);
     }
-    return `${prefix}${quote}${url.toString().replace(/&/g, '&amp;')}${quote}`;
+    const tagged = url.toString().replace(/&/g, '&amp;');
+    return `${prefix}${quote}${quote === "'" ? tagged.replace(/'/g, '%27') : tagged}${quote}`;
   });
 }

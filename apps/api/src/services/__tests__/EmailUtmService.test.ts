@@ -27,6 +27,17 @@ describe('EmailUtmService', () => {
     );
   });
 
+  it('decodes numeric &amp; entities, tags href after data-href and URLs with apostrophes', () => {
+    expect(addUtmParams('<a href="https://shop.lt/?a=1&#38;b=2">x</a>', {campaign: 'N'}, domains)).toBe(
+      '<a href="https://shop.lt/?a=1&amp;b=2&amp;utm_source=plunk&amp;utm_medium=email&amp;utm_campaign=n">x</a>',
+    );
+    expect(
+      addUtmParams('<a data-href="https://x.com/" href="https://shop.lt/it\'s">x</a>', {campaign: 'N'}, domains),
+    ).toBe(
+      '<a data-href="https://x.com/" href="https://shop.lt/it\'s?utm_source=plunk&amp;utm_medium=email&amp;utm_campaign=n">x</a>',
+    );
+  });
+
   it('leaves links with utm_source, other domains and non-http links alone', () => {
     const html = [
       '<a href="https://shop.lt/?utm_source=x&utm_campaign=y">a</a>',
