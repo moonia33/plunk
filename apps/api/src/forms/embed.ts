@@ -180,7 +180,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
 
   var teaserHost = null;
   function showTeaser(form) {
-    if (teaserHost || form.rules.audience === 'subscribers' || (form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
+    if (teaserHost || !questionReady(form) || (form.rules.audience !== 'subscribers' && form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
     var style = form.style || {};
     teaserHost = el('div');
     var root = teaserHost.attachShadow({mode: 'open'});
