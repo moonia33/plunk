@@ -223,13 +223,26 @@ export async function processEmailJob(emailId: string): Promise<void> {
       campaignType: email.campaign?.type,
     });
 
+    // Parse custom headers from JSON
+    const customHeaders =
+      email.headers && typeof email.headers === 'object' && !Array.isArray(email.headers)
+        ? (email.headers as Record<string, string>)
+        : undefined;
+
+    // Check for custom recipient override in headers
+    const recipientEmail = customHeaders?.['X-Plunk-Recipient-Override'] || email.contact.email;
+
     // Compile HTML with unsubscribe footer and badge.
     // Only marketing emails get the Plunk unsubscribe footer.
     const compiledHtml = EmailService.compile({
       content: addUtmParams(formattedEmail.body, {
         campaign: email.campaign?.name ?? email.workflowExecution?.workflow.name ?? email.template?.name,
         content: email.template?.name,
-        emailToken: emailLinkToken(email.contact.email, email.project.secret),
+        // A notification to another mailbox must not identify its reader as the contact.
+        emailToken:
+          recipientEmail.toLowerCase() === email.contact.email.toLowerCase()
+            ? emailLinkToken(email.contact.email, email.project.secret)
+            : null,
       }),
       contact: email.contact,
       project: email.project,
@@ -242,14 +255,6 @@ export async function processEmailJob(emailId: string): Promise<void> {
     const fromName = email.fromName || email.project.name;
     const fromEmail = email.from;
 
-    // Parse custom headers from JSON
-    const customHeaders =
-      email.headers && typeof email.headers === 'object' && !Array.isArray(email.headers)
-        ? (email.headers as Record<string, string>)
-        : undefined;
-
-    // Check for custom recipient override in headers
-    const recipientEmail = customHeaders?.['X-Plunk-Recipient-Override'] || email.contact.email;
 
     // Remove internal headers before sending
     const publicHeaders = customHeaders ? {...customHeaders} : undefined;
