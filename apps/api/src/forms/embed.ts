@@ -47,6 +47,18 @@ export const EMBED_SCRIPT = String.raw`(function () {
   function get(store, name) { try { return window[store].getItem('plunk_' + name); } catch (e) { return null; } }
   function set(store, name, value) { try { window[store].setItem('plunk_' + name, String(value)); } catch (e) {} }
 
+  // A visitor who arrives from one of our emails, or whom the shop reports as subscribed, already
+  // is a subscriber: remember it so signup forms stay hidden on later visits too.
+  function fromEmail() {
+    try {
+      var query = new URL(location.href).searchParams;
+      return (query.get('utm_source') || '').toLowerCase() === 'plunk' || query.has('pk_e');
+    } catch (e) {
+      return false;
+    }
+  }
+  if (cfg.subscribed || fromEmail()) set('localStorage', 'subscribed', 1);
+
   var pageviews = Number(get('sessionStorage', 'pv') || 0) + 1;
   set('sessionStorage', 'pv', pageviews);
   var isMobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
