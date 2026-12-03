@@ -31,6 +31,7 @@ import {
   withSourceEmail,
 } from '../services/EmailHeaderService.js';
 import {EmailService} from '../services/EmailService.js';
+import {addUtmParams} from '../services/EmailUtmService.js';
 import {EventService} from '../services/EventService.js';
 import {ProjectLinkService} from '../services/ProjectLinkService.js';
 import {MeterService} from '../services/MeterService.js';
@@ -99,8 +100,9 @@ export async function processEmailJob(emailId: string): Promise<void> {
     include: {
       contact: true,
       project: true,
-      template: {select: {type: true}},
-      campaign: {select: {type: true, status: true}},
+      template: {select: {type: true, name: true}},
+      campaign: {select: {type: true, status: true, name: true}},
+      workflowExecution: {select: {workflow: {select: {name: true}}}},
     },
   });
 
@@ -224,7 +226,10 @@ export async function processEmailJob(emailId: string): Promise<void> {
     // Compile HTML with unsubscribe footer and badge.
     // Only marketing emails get the Plunk unsubscribe footer.
     const compiledHtml = EmailService.compile({
-      content: formattedEmail.body,
+      content: addUtmParams(formattedEmail.body, {
+        campaign: email.campaign?.name ?? email.workflowExecution?.workflow.name ?? email.template?.name,
+        content: email.template?.name,
+      }),
       contact: email.contact,
       project: email.project,
       includeUnsubscribe: emailClass === 'marketing',
