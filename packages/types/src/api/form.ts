@@ -43,6 +43,7 @@ export interface FormRules {
   dismissDays: number;
   teaser: boolean;
   mobile: 'same' | 'slide_in' | 'hide';
+  audience: 'all' | 'subscribers';
 }
 
 export interface FormStyle {

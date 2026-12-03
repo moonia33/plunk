@@ -937,6 +937,8 @@ const FORM_RESERVED_FIELD_KEYS = [
   'signupFormId',
   'signupAt',
   'consentVersion',
+  'surveyAnsweredAt',
+  'surveyFormId',
 ];
 
 const formLocale = z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/, 'Use an ISO 639-1 code, e.g. lt or en-GB');
@@ -989,6 +991,8 @@ const formRules = z.object({
   dismissDays: z.number().int().min(0).max(365).default(14),
   teaser: z.boolean().default(false),
   mobile: z.enum(['same', 'slide_in', 'hide']).default('slide_in'),
+  /** `subscribers`: a question-only form for contacts the shop has identified; answers come from the shop. */
+  audience: z.enum(['all', 'subscribers']).default('all'),
 });
 
 const formStyle = z.object({
@@ -1063,6 +1067,10 @@ export const FormSchemas = {
       )
       .max(20)
       .optional(),
+  }),
+  answer: z.object({
+    email: z.string().trim().toLowerCase().email().max(254),
+    fields: z.record(z.string().max(64), z.array(z.string().max(64)).max(30)),
   }),
   publicFields: z.object({
     key: z.string().min(1).max(191),
