@@ -57,7 +57,9 @@ export const EMBED_SCRIPT = String.raw`(function () {
       return false;
     }
   }
-  if (cfg.subscribed || fromEmail()) set('localStorage', 'subscribed', 1);
+  var subscriber = !!cfg.subscribed || fromEmail();
+  if (subscriber) set('localStorage', 'subscribed', 1);
+  function isSubscriber() { return subscriber || !!get('localStorage', 'subscribed'); }
 
   var pageviews = Number(get('sessionStorage', 'pv') || 0) + 1;
   set('sessionStorage', 'pv', pageviews);
@@ -102,7 +104,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     var path = location.pathname + location.search;
     if (rules.urlInclude.length && !rules.urlInclude.some(function (p) { return wildcard(p, path); })) return false;
     if (rules.urlExclude.some(function (p) { return wildcard(p, path); })) return false;
-    if (rules.hideForSubscribers && (cfg.subscribed || get('localStorage', 'subscribed'))) return false;
+    if (rules.hideForSubscribers && isSubscriber()) return false;
     if (rules.hideForCustomers && cfg.customer) return false;
     if (form.type === 'INLINE' || form.type === 'PAGE') return true;
     if (pageviews < rules.minPageviews) return false;
@@ -118,7 +120,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
 
   var teaserHost = null;
   function showTeaser(form) {
-    if (teaserHost || get('localStorage', 'subscribed') || recent('teaser_dismissed_', form)) return;
+    if (teaserHost || (form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
     var style = form.style || {};
     teaserHost = el('div');
     var root = teaserHost.attachShadow({mode: 'open'});
@@ -301,6 +303,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     }
 
     function done() {
+      subscriber = true;
       set('localStorage', 'subscribed', 1);
       formEl.remove();
       title.textContent = c.successTitle || c.title;
