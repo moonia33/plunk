@@ -137,6 +137,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     root.appendChild(wrap);
     document.body.appendChild(host);
     teaserHost = host;
+    couponHost = host;
   }
 
   function el(tag, className, text) {
@@ -179,6 +180,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
   }
 
   var teaserHost = null;
+  var couponHost = null;
   function showTeaser(form) {
     if (teaserHost || !questionReady(form) || (form.rules.audience !== 'subscribers' && form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
     var style = form.style || {};
@@ -270,7 +272,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     });
   }
 
-  function render(form, mount, variant, onClose) {
+  function render(form, mount, variant, onClose, onRemove) {
     if (!questionReady(form)) return;
     var c = form.content;
     var style = form.style || {};
@@ -298,6 +300,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
       set('localStorage', 'dismissed_' + form.id, Date.now());
       host.remove();
       document.removeEventListener('keydown', onKey);
+      if (onRemove) onRemove();
       if (onClose) onClose();
     }
     function onKey(event) { if (event.key === 'Escape') close(); }
@@ -375,7 +378,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
       var bodyNode = card.querySelector('.pf-body');
       if (bodyNode) bodyNode.remove();
       if (c.successBody) card.appendChild(el('p', 'pf-body', c.successBody));
-      if (variant === 'bar') setTimeout(function () { host.remove(); }, 4000);
+      if (variant === 'bar') setTimeout(function () { host.remove(); document.removeEventListener('keydown', onKey); if (onRemove) onRemove(); }, 4000);
     }
 
     function step2(token) {
@@ -498,8 +501,13 @@ export const EMBED_SCRIPT = String.raw`(function () {
   function showOverlay(form, again) {
     if (overlayShown && !again) return;
     overlayShown = true;
+    // Small screens: the form and the coupon reminder share the bottom edge.
+    var hidden = isMobile && couponHost && couponHost.isConnected ? couponHost : null;
+    if (hidden) hidden.style.display = 'none';
     render(form, document.body, variantFor(form), function () {
       if (form.rules.teaser) showTeaser(form);
+    }, function () {
+      if (hidden) hidden.style.display = '';
     });
   }
 

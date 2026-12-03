@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {addUtmParams, parseUtmDomains, utmSlug} from '../EmailUtmService';
+import {addUtmParams, emailLinkToken, parseUtmDomains, utmSlug} from '../EmailUtmService';
 
 describe('EmailUtmService', () => {
   const domains = parseUtmDomains(' Shop.lt , .other.com,, ');
@@ -58,5 +58,23 @@ describe('EmailUtmService', () => {
     const html = '<a href="https://shop.lt/">a</a>';
     expect(addUtmParams(html, ctx, [])).toBe(html);
     expect(addUtmParams(html, {campaign: null}, domains)).toBe(html);
+  });
+  it('signs the recipient token like plunkconnect HmacService::forEmailLinks', () => {
+    expect(emailLinkToken(' User@Example.com', 'sk_test_123')).toBe(
+      'dXNlckBleGFtcGxlLmNvbQ.1183a093d1937050cf0e7e0acb78b0c9999181eaf2d1e32c6b816c3fed7dee20',
+    );
+  });
+
+  it('adds pk_e to shop links only, also next to hand-written UTM tags and without a campaign', () => {
+    const html = '<a href="https://shop.lt/?utm_source=fb">a</a><a href="https://x.com/">b</a>';
+    expect(addUtmParams(html, {campaign: null, emailToken: 'e.s'}, domains)).toBe(
+      '<a href="https://shop.lt/?utm_source=fb&amp;pk_e=e.s">a</a><a href="https://x.com/">b</a>',
+    );
+    expect(addUtmParams('<a href="https://shop.lt/?pk_e=old">a</a>', {campaign: null, emailToken: 'e.s'}, domains)).toBe(
+      '<a href="https://shop.lt/?pk_e=old">a</a>',
+    );
+    expect(addUtmParams('<a href="http://shop.lt/">a</a>', {campaign: null, emailToken: 'e.s'}, domains)).toBe(
+      '<a href="http://shop.lt/">a</a>',
+    );
   });
 });

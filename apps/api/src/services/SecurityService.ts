@@ -863,7 +863,17 @@ export class SecurityService {
 
       // Extract URLs from the original HTML body for domain analysis
       const urlMatches = body.match(/https?:\/\/[^\s"'<>]+/g) ?? [];
-      const uniqueUrls = [...new Set(urlMatches.map(u => u.replace(/[.,;)]+$/, '')))].slice(0, 20);
+      // `pk_e` identifies the recipient; it is not needed for domain analysis.
+      const withoutToken = (raw: string) => {
+        try {
+          const url = new URL(raw.replace(/&amp;/g, '&'));
+          url.searchParams.delete('pk_e');
+          return url.toString();
+        } catch {
+          return raw.replace(/pk_e=[^&#]*/g, '');
+        }
+      };
+      const uniqueUrls = [...new Set(urlMatches.map(u => withoutToken(u.replace(/[.,;)]+$/, ''))))].slice(0, 20);
 
       // Extract sender domain for context
       const senderDomain = (fromEmail.split('@')[1] ?? fromEmail).toLowerCase();

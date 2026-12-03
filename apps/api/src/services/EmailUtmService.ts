@@ -1,3 +1,5 @@
+import {createHmac} from 'node:crypto';
+
 import {EMAIL_UTM_DOMAINS} from '../app/constants.js';
 
 export interface EmailUtmContext {
@@ -5,6 +7,18 @@ export interface EmailUtmContext {
   campaign: string | null | undefined;
   /** Template name; becomes `utm_content`. */
   content?: string | null;
+  /** Signed `pk_e` token of the recipient (see `emailLinkToken`). */
+  emailToken?: string | null;
+}
+
+/**
+ * `pk_e` token the shop module (plunkconnect) verifies to identify the visitor:
+ * `base64url(email).hex(HMAC-SHA256(key, email))`, key = HMAC-SHA256(project secret, "plunkconnect:pk_e").
+ */
+export function emailLinkToken(email: string, projectSecret: string): string {
+  const address = email.trim().toLowerCase();
+  const key = createHmac('sha256', projectSecret).update('plunkconnect:pk_e').digest('hex');
+  return `${Buffer.from(address).toString('base64url')}.${createHmac('sha256', key).update(address).digest('hex')}`;
 }
 
 /** Parses `EMAIL_UTM_DOMAINS` (`shop.com,other.lt`) into lowercase domains. */
@@ -50,7 +64,8 @@ export function addUtmParams(
   domains: string[] = parseUtmDomains(EMAIL_UTM_DOMAINS),
 ): string {
   const campaign = context.campaign ? utmSlug(context.campaign) : '';
-  if (domains.length === 0 || !campaign) {
+  const token = context.emailToken || '';
+  if (domains.length === 0 || (!campaign && !token)) {
     return html;
   }
   const content = context.content ? utmSlug(context.content) : '';
@@ -68,14 +83,24 @@ export function addUtmParams(
     } catch {
       return match;
     }
-    if (!hostMatches(url.hostname, domains) || url.searchParams.has('utm_source')) {
+    if (!hostMatches(url.hostname, domains)) {
       return match;
     }
-    url.searchParams.set('utm_source', 'plunk');
-    url.searchParams.set('utm_medium', 'email');
-    url.searchParams.set('utm_campaign', campaign);
-    if (content) {
-      url.searchParams.set('utm_content', content);
+    const addUtm = !!campaign && !url.searchParams.has('utm_source');
+    const addToken = !!token && url.protocol === 'https:' && !url.searchParams.has('pk_e');
+    if (!addUtm && !addToken) {
+      return match;
+    }
+    if (addToken) {
+      url.searchParams.set('pk_e', token);
+    }
+    if (addUtm) {
+      url.searchParams.set('utm_source', 'plunk');
+      url.searchParams.set('utm_medium', 'email');
+      url.searchParams.set('utm_campaign', campaign);
+      if (content) {
+        url.searchParams.set('utm_content', content);
+      }
     }
     const tagged = url.toString().replace(/&/g, '&amp;');
     return `${prefix}${quote}${quote === "'" ? tagged.replace(/'/g, '%27') : tagged}${quote}`;
