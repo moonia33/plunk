@@ -361,6 +361,43 @@ export class FormService {
     return {success: true};
   }
 
+  /**
+   * Answer to a subscriber question form, sent by the shop (secret key) for a visitor it has
+   * identified. Only the form's own options are stored, and only on an existing subscribed contact.
+   */
+  public static async submitAnswer(
+    projectId: string,
+    formId: string,
+    input: z.infer<typeof FormSchemas.answer>,
+  ): Promise<{success: true}> {
+    const form = (await this.active(projectId)).find(candidate => candidate.id === formId);
+    if (!form || form.rules.audience !== 'subscribers') {
+      throw new NotFound('Form', formId);
+    }
+    const email = ContactService.normalizeEmail(input.email);
+    const contact = await prisma.contact.findUnique({
+      where: {projectId_email: {projectId, email}},
+      select: {id: true, subscribed: true},
+    });
+    if (!contact?.subscribed) {
+      throw new HttpException(404, 'No subscribed contact with this email');
+    }
+
+    const data: Record<string, unknown> = {};
+    for (const field of form.fields) {
+      const allowed = new Set(field.options.map(option => option.value));
+      const values = input.fields[field.key];
+      if (values) {
+        data[field.key] = [...new Set(values.filter(value => allowed.has(value)))];
+      }
+    }
+    data.surveyAnsweredAt = new Date().toISOString();
+    data.surveyFormId = form.id;
+    await ContactService.upsert(projectId, email, data);
+    await EventService.trackEvent(projectId, 'survey.answered', contact.id, undefined, {formId: form.id});
+    return {success: true};
+  }
+
   private static matchesLocale(locales: string[], locale: string): boolean {
     const language = locale.split('-')[0];
     return locales.some(candidate => candidate === locale || candidate === language);

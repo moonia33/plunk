@@ -584,6 +584,13 @@ export default function FormEditorPage() {
               </div>
               <div className="sm:col-span-3 grid gap-4 sm:grid-cols-2">
                 <Toggle
+                  id="audience"
+                  label="Question for identified subscribers"
+                  hint="No email field: the shop shows the questions only to subscribers it recognises and stores the answers."
+                  checked={draft.rules.audience === 'subscribers'}
+                  onChange={on => rules({audience: on ? 'subscribers' : 'all', hideForSubscribers: on ? false : draft.rules.hideForSubscribers})}
+                />
+                <Toggle
                   id="hideSubscribers"
                   label="Hide from subscribers"
                   checked={draft.rules.hideForSubscribers}

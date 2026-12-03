@@ -28,6 +28,14 @@ export const EMBED_SCRIPT = String.raw`(function () {
   if (!key || !api) return;
 
   var DAY = 86400000;
+  var COUPON = {
+    lt: ['Jūsų nuolaidos kodas', 'galioja iki', 'Kopijuoti', 'Nukopijuota'],
+    lv: ['Jūsu atlaides kods', 'derīgs līdz', 'Kopēt', 'Nokopēts'],
+    et: ['Teie sooduskood', 'kehtib kuni', 'Kopeeri', 'Kopeeritud'],
+    pl: ['Twój kod rabatowy', 'ważny do', 'Kopiuj', 'Skopiowano'],
+    de: ['Ihr Rabattcode', 'gültig bis', 'Kopieren', 'Kopiert'],
+    en: ['Your discount code', 'valid until', 'Copy', 'Copied'],
+  };
   var INVALID_EMAIL = {
     lt: 'Įveskite teisingą el. pašto adresą.',
     lv: 'Ievadiet derīgu e-pasta adresi.',
@@ -86,6 +94,51 @@ export const EMBED_SCRIPT = String.raw`(function () {
     });
   }
 
+  // Subscriber question forms post to the shop, which knows who the visitor is.
+  function answer(formId, fields) {
+    var body = new FormData();
+    body.append('token', cfg.survey.token || '');
+    body.append('form', formId);
+    body.append('fields', JSON.stringify(fields));
+    return fetch(cfg.survey.url, {method: 'POST', body: body, credentials: 'same-origin', keepalive: true}).then(function (response) {
+      if (!response.ok) throw new Error('Error');
+    });
+  }
+
+  // Unused discount code the shop found for this visitor: a small dismissible reminder.
+  function showCoupon(coupon) {
+    if (!coupon || !coupon.code || get('localStorage', 'coupon_dismissed_' + coupon.code)) return;
+    var t = COUPON[(locale || 'en').split('-')[0]] || COUPON.en;
+    var host = el('div');
+    var root = host.attachShadow({mode: 'open'});
+    root.appendChild(el('style', null, CSS));
+    var wrap = el('div', 'pf pf-teaser pf-coupon');
+    wrap.style.setProperty('--pf-accent', coupon.accent || '#1c1c1c');
+    var text = el('span', 'pf-coupon-text', t[0] + (coupon.value ? ' (' + coupon.value + ')' : '') + ': ');
+    text.appendChild(el('strong', null, coupon.code));
+    if (coupon.until) text.appendChild(document.createTextNode(' \u00b7 ' + t[1] + ' ' + coupon.until));
+    var copy = el('button', 'pf-teaser-open', t[2]);
+    copy.type = 'button';
+    copy.onclick = function () {
+      try {
+        navigator.clipboard.writeText(coupon.code).then(function () { copy.textContent = t[3]; });
+      } catch (e) {}
+    };
+    var dismiss = el('button', 'pf-teaser-close', '\u00d7');
+    dismiss.type = 'button';
+    dismiss.setAttribute('aria-label', 'Close');
+    dismiss.onclick = function () {
+      set('localStorage', 'coupon_dismissed_' + coupon.code, Date.now());
+      host.remove();
+    };
+    wrap.appendChild(text);
+    wrap.appendChild(copy);
+    wrap.appendChild(dismiss);
+    root.appendChild(wrap);
+    document.body.appendChild(host);
+    teaserHost = host;
+  }
+
   function el(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -104,7 +157,9 @@ export const EMBED_SCRIPT = String.raw`(function () {
     var path = location.pathname + location.search;
     if (rules.urlInclude.length && !rules.urlInclude.some(function (p) { return wildcard(p, path); })) return false;
     if (rules.urlExclude.some(function (p) { return wildcard(p, path); })) return false;
-    if (rules.hideForSubscribers && isSubscriber()) return false;
+    if (rules.audience === 'subscribers') {
+      if (!cfg.survey || !cfg.survey.url || !form.fields.length || get('localStorage', 'answered_' + form.id)) return false;
+    } else if (rules.hideForSubscribers && isSubscriber()) return false;
     if (rules.hideForCustomers && cfg.customer) return false;
     if (form.type === 'INLINE' || form.type === 'PAGE') return true;
     if (pageviews < rules.minPageviews) return false;
@@ -191,6 +246,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     '.pf-teaser{position:fixed;z-index:2147482999;bottom:16px;left:16px;display:flex;align-items:center;max-width:calc(100% - 32px);color:#fff;background:var(--pf-accent);border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:pf-rise .3s ease}',
     '.pf-teaser button{color:inherit;background:transparent;border:0;cursor:pointer;font:inherit}',
     '.pf-teaser-open{height:44px;padding:0 8px 0 18px;font-size:14px;font-weight:500;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.pf-coupon-text{padding:0 4px 0 18px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf-coupon .pf-teaser-open{text-decoration:underline;padding:0 8px}',
     '.pf-teaser-close{width:36px;height:44px;font-size:18px;opacity:.7}.pf-teaser-close:hover{opacity:1}',
     '@media (max-width:640px){.pf-teaser{bottom:12px;left:12px}.pf-teaser-open{height:40px;font-size:13px}.pf-teaser-close{height:40px}}',
     '@keyframes pf-fade{from{opacity:0}}@keyframes pf-rise{from{opacity:0;transform:translateY(12px)}}',
@@ -263,6 +319,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
 
     var formEl = el('form');
     formEl.noValidate = true;
+    var question = form.rules.audience === 'subscribers';
     var row = el('div', 'pf-row');
     var email = el('input', 'pf-input');
     email.type = 'email';
@@ -303,8 +360,10 @@ export const EMBED_SCRIPT = String.raw`(function () {
     }
 
     function done() {
-      subscriber = true;
-      set('localStorage', 'subscribed', 1);
+      if (!question) {
+        subscriber = true;
+        set('localStorage', 'subscribed', 1);
+      }
       formEl.remove();
       title.textContent = c.successTitle || c.title;
       var bodyNode = card.querySelector('.pf-body');
@@ -315,9 +374,11 @@ export const EMBED_SCRIPT = String.raw`(function () {
 
     function step2(token) {
       formEl.remove();
-      title.textContent = c.step2Title || c.successTitle || c.title;
-      var bodyNode = card.querySelector('.pf-body');
-      if (bodyNode) bodyNode.remove();
+      if (!question) {
+        title.textContent = c.step2Title || c.successTitle || c.title;
+        var bodyNode = card.querySelector('.pf-body');
+        if (bodyNode) bodyNode.remove();
+      }
       var second = el('form');
       form.fields.forEach(function (field) {
         var set_ = el('fieldset', 'pf-options');
@@ -352,8 +413,13 @@ export const EMBED_SCRIPT = String.raw`(function () {
         });
         save.disabled = true;
         stepError.hidden = true;
-        post('/forms/public/' + form.id + '/fields', {key: key, token: token, fields: fields})
-          .then(function () { second.remove(); done(); })
+        var saved = question ? answer(form.id, fields) : post('/forms/public/' + form.id + '/fields', {key: key, token: token, fields: fields});
+        saved
+          .then(function () {
+            if (question) set('localStorage', 'answered_' + form.id, Date.now());
+            second.remove();
+            done();
+          })
           .catch(function (err) {
             save.disabled = false;
             stepError.textContent = err.message;
@@ -399,6 +465,10 @@ export const EMBED_SCRIPT = String.raw`(function () {
     wrap.appendChild(card);
     root.appendChild(wrap);
     mount.appendChild(host);
+    if (question) {
+      formEl.remove();
+      step2(null);
+    }
 
     if (widgetBox) {
       loadTurnstile().then(function (ts) {
@@ -407,7 +477,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     }
     if (variant === 'overlay') {
       wrap.addEventListener('click', function (event) { if (event.target === wrap) close(); });
-      setTimeout(function () { email.focus(); }, 50);
+      if (!question) setTimeout(function () { email.focus(); }, 50);
     }
     post('/forms/public/' + form.id + '/view', {key: key}).catch(function () {});
   }
@@ -457,6 +527,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
   function start(config) {
     forms = config.forms || [];
     turnstile = config.turnstile;
+    showCoupon(cfg.coupon);
     forms.forEach(function (form) {
       var state = eligible(form);
       if (!state) return;

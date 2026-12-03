@@ -5,7 +5,7 @@ import type {NextFunction, Request, Response} from 'express';
 import {FORM_TRUSTED_PROXY_HOPS} from '../app/constants.js';
 import {HttpException} from '../exceptions/index.js';
 import {EMBED_SCRIPT} from '../forms/embed.js';
-import {requireAuth, requireEmailVerified} from '../middleware/auth.js';
+import {requireAuth, requireEmailVerified, requireSecretKey} from '../middleware/auth.js';
 import {FormService, TURNSTILE_ACTION} from '../services/FormService.js';
 import {ProjectService} from '../services/ProjectService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
@@ -84,6 +84,16 @@ export class Forms {
     const projectId = await projectFromPublicKey(input.key);
     const result = await FormService.submitFields(projectId, String(req.params.id), input);
     return res.status(200).json(result);
+  }
+
+  /** POST /forms/:id/answers — a shop (secret key) stores an identified subscriber's answer. */
+  @Post(':id/answers')
+  @Middleware([requireSecretKey])
+  @CatchAsync
+  public async answer(req: Request, res: Response, _next: NextFunction) {
+    const auth = res.locals.auth;
+    const input = FormSchemas.answer.parse(req.body);
+    return res.status(200).json(await FormService.submitAnswer(auth.projectId!, String(req.params.id), input));
   }
 
   /** GET /forms/settings — project-wide form settings (Turnstile). The secret is never returned. */
