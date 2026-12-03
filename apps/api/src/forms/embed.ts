@@ -47,6 +47,20 @@ export const EMBED_SCRIPT = String.raw`(function () {
   function get(store, name) { try { return window[store].getItem('plunk_' + name); } catch (e) { return null; } }
   function set(store, name, value) { try { window[store].setItem('plunk_' + name, String(value)); } catch (e) {} }
 
+  // A visitor who arrives from one of our emails, or whom the shop reports as subscribed, already
+  // is a subscriber: remember it so signup forms stay hidden on later visits too.
+  function fromEmail() {
+    try {
+      var query = new URL(location.href).searchParams;
+      return (query.get('utm_source') || '').toLowerCase() === 'plunk' || query.has('pk_e');
+    } catch (e) {
+      return false;
+    }
+  }
+  var subscriber = !!cfg.subscribed || fromEmail();
+  if (subscriber) set('localStorage', 'subscribed', 1);
+  function isSubscriber() { return subscriber || !!get('localStorage', 'subscribed'); }
+
   var pageviews = Number(get('sessionStorage', 'pv') || 0) + 1;
   set('sessionStorage', 'pv', pageviews);
   var isMobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
@@ -90,7 +104,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     var path = location.pathname + location.search;
     if (rules.urlInclude.length && !rules.urlInclude.some(function (p) { return wildcard(p, path); })) return false;
     if (rules.urlExclude.some(function (p) { return wildcard(p, path); })) return false;
-    if (rules.hideForSubscribers && (cfg.subscribed || get('localStorage', 'subscribed'))) return false;
+    if (rules.hideForSubscribers && isSubscriber()) return false;
     if (rules.hideForCustomers && cfg.customer) return false;
     if (form.type === 'INLINE' || form.type === 'PAGE') return true;
     if (pageviews < rules.minPageviews) return false;
@@ -106,7 +120,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
 
   var teaserHost = null;
   function showTeaser(form) {
-    if (teaserHost || get('localStorage', 'subscribed') || recent('teaser_dismissed_', form)) return;
+    if (teaserHost || (form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
     var style = form.style || {};
     teaserHost = el('div');
     var root = teaserHost.attachShadow({mode: 'open'});
@@ -289,6 +303,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     }
 
     function done() {
+      subscriber = true;
       set('localStorage', 'subscribed', 1);
       formEl.remove();
       title.textContent = c.successTitle || c.title;
