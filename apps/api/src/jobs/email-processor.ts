@@ -31,7 +31,7 @@ import {
   withSourceEmail,
 } from '../services/EmailHeaderService.js';
 import {EmailService} from '../services/EmailService.js';
-import {addUtmParams} from '../services/EmailUtmService.js';
+import {addUtmParams, emailLinkToken} from '../services/EmailUtmService.js';
 import {EventService} from '../services/EventService.js';
 import {ProjectLinkService} from '../services/ProjectLinkService.js';
 import {MeterService} from '../services/MeterService.js';
@@ -229,6 +229,7 @@ export async function processEmailJob(emailId: string): Promise<void> {
       content: addUtmParams(formattedEmail.body, {
         campaign: email.campaign?.name ?? email.workflowExecution?.workflow.name ?? email.template?.name,
         content: email.template?.name,
+        emailToken: emailLinkToken(email.contact.email, email.project.secret),
       }),
       contact: email.contact,
       project: email.project,

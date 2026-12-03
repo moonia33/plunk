@@ -137,6 +137,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     root.appendChild(wrap);
     document.body.appendChild(host);
     teaserHost = host;
+    couponHost = host;
   }
 
   function el(tag, className, text) {
@@ -179,6 +180,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
   }
 
   var teaserHost = null;
+  var couponHost = null;
   function showTeaser(form) {
     if (teaserHost || !questionReady(form) || (form.rules.audience !== 'subscribers' && form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
     var style = form.style || {};
@@ -498,7 +500,11 @@ export const EMBED_SCRIPT = String.raw`(function () {
   function showOverlay(form, again) {
     if (overlayShown && !again) return;
     overlayShown = true;
+    // Small screens: the form and the coupon reminder share the bottom edge.
+    var hidden = isMobile && couponHost && couponHost.isConnected ? couponHost : null;
+    if (hidden) hidden.style.display = 'none';
     render(form, document.body, variantFor(form), function () {
+      if (hidden) hidden.style.display = '';
       if (form.rules.teaser) showTeaser(form);
     });
   }
