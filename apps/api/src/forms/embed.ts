@@ -272,7 +272,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     });
   }
 
-  function render(form, mount, variant, onClose) {
+  function render(form, mount, variant, onClose, onRemove) {
     if (!questionReady(form)) return;
     var c = form.content;
     var style = form.style || {};
@@ -300,6 +300,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
       set('localStorage', 'dismissed_' + form.id, Date.now());
       host.remove();
       document.removeEventListener('keydown', onKey);
+      if (onRemove) onRemove();
       if (onClose) onClose();
     }
     function onKey(event) { if (event.key === 'Escape') close(); }
@@ -377,7 +378,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
       var bodyNode = card.querySelector('.pf-body');
       if (bodyNode) bodyNode.remove();
       if (c.successBody) card.appendChild(el('p', 'pf-body', c.successBody));
-      if (variant === 'bar') setTimeout(function () { host.remove(); }, 4000);
+      if (variant === 'bar') setTimeout(function () { host.remove(); document.removeEventListener('keydown', onKey); if (onRemove) onRemove(); }, 4000);
     }
 
     function step2(token) {
@@ -504,8 +505,9 @@ export const EMBED_SCRIPT = String.raw`(function () {
     var hidden = isMobile && couponHost && couponHost.isConnected ? couponHost : null;
     if (hidden) hidden.style.display = 'none';
     render(form, document.body, variantFor(form), function () {
-      if (hidden) hidden.style.display = '';
       if (form.rules.teaser) showTeaser(form);
+    }, function () {
+      if (hidden) hidden.style.display = '';
     });
   }
 
