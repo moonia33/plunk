@@ -73,5 +73,8 @@ describe('EmailUtmService', () => {
     expect(addUtmParams('<a href="https://shop.lt/?pk_e=old">a</a>', {campaign: null, emailToken: 'e.s'}, domains)).toBe(
       '<a href="https://shop.lt/?pk_e=old">a</a>',
     );
+    expect(addUtmParams('<a href="http://shop.lt/">a</a>', {campaign: null, emailToken: 'e.s'}, domains)).toBe(
+      '<a href="http://shop.lt/">a</a>',
+    );
   });
 });

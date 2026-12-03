@@ -87,7 +87,7 @@ export function addUtmParams(
       return match;
     }
     const addUtm = !!campaign && !url.searchParams.has('utm_source');
-    const addToken = !!token && !url.searchParams.has('pk_e');
+    const addToken = !!token && url.protocol === 'https:' && !url.searchParams.has('pk_e');
     if (!addUtm && !addToken) {
       return match;
     }
