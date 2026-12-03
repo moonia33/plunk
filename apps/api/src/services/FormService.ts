@@ -244,7 +244,7 @@ export class FormService {
     ip: string,
   ): Promise<{success: true; step2Token?: string}> {
     const form = (await this.active(projectId)).find(candidate => candidate.id === formId);
-    if (!form) {
+    if (!form || form.rules.audience === 'subscribers') {
       throw new NotFound('Form', formId);
     }
 
@@ -338,7 +338,7 @@ export class FormService {
     }
 
     const form = (await this.active(projectId)).find(candidate => candidate.id === formId);
-    if (!form) {
+    if (!form || form.rules.audience === 'subscribers') {
       throw new NotFound('Form', formId);
     }
 

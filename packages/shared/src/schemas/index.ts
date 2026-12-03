@@ -937,6 +937,8 @@ const FORM_RESERVED_FIELD_KEYS = [
   'signupFormId',
   'signupAt',
   'consentVersion',
+  'surveyAnsweredAt',
+  'surveyFormId',
 ];
 
 const formLocale = z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/, 'Use an ISO 639-1 code, e.g. lt or en-GB');

@@ -157,9 +157,8 @@ export const EMBED_SCRIPT = String.raw`(function () {
     var path = location.pathname + location.search;
     if (rules.urlInclude.length && !rules.urlInclude.some(function (p) { return wildcard(p, path); })) return false;
     if (rules.urlExclude.some(function (p) { return wildcard(p, path); })) return false;
-    if (rules.audience === 'subscribers') {
-      if (!cfg.survey || !cfg.survey.url || !form.fields.length || get('localStorage', 'answered_' + form.id)) return false;
-    } else if (rules.hideForSubscribers && isSubscriber()) return false;
+    if (!questionReady(form)) return false;
+    if (rules.audience !== 'subscribers' && rules.hideForSubscribers && isSubscriber()) return false;
     if (rules.hideForCustomers && cfg.customer) return false;
     if (form.type === 'INLINE' || form.type === 'PAGE') return true;
     if (pageviews < rules.minPageviews) return false;
@@ -173,9 +172,15 @@ export const EMBED_SCRIPT = String.raw`(function () {
     return at > 0 && Date.now() - at < form.rules.dismissDays * DAY;
   }
 
+  // Subscriber question forms need the shop's identification and are answered once.
+  function questionReady(form) {
+    if (form.rules.audience !== 'subscribers') return true;
+    return !!(cfg.survey && cfg.survey.url && form.fields.length && !get('localStorage', 'answered_' + form.id));
+  }
+
   var teaserHost = null;
   function showTeaser(form) {
-    if (teaserHost || (form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
+    if (teaserHost || form.rules.audience === 'subscribers' || (form.rules.hideForSubscribers && isSubscriber()) || recent('teaser_dismissed_', form)) return;
     var style = form.style || {};
     teaserHost = el('div');
     var root = teaserHost.attachShadow({mode: 'open'});
@@ -266,6 +271,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
   }
 
   function render(form, mount, variant, onClose) {
+    if (!questionReady(form)) return;
     var c = form.content;
     var style = form.style || {};
     var host = el('div');
