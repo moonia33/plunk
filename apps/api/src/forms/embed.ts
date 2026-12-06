@@ -7,7 +7,7 @@
  * INLINE and PAGE forms render into `<div data-plunk-form="<form id>"></div>`. POPUP, SLIDE_IN
  * and BAR forms are overlays: at most one is shown per page, when its display rules match.
  * Everything renders inside a shadow root so shop styles do not leak in, and every text is set
- * through textContent, never as HTML.
+ * through textContent, never as HTML. Body texts may mark bold parts with **double asterisks**.
  *
  * Kept dependency-free ES5-style JavaScript. Must not contain backticks or dollar-brace.
  */
@@ -147,6 +147,20 @@ export const EMBED_SCRIPT = String.raw`(function () {
     return node;
   }
 
+  function rich(tag, className, text) {
+    var node = el(tag, className);
+    var parts = String(text || '').split('**');
+    if (parts.length % 2 === 0) {
+      var unmatched = parts.pop();
+      parts.push(parts.pop() + '**' + unmatched);
+    }
+    parts.forEach(function (part, i) {
+      if (!part) return;
+      node.appendChild(i % 2 ? el('strong', null, part) : document.createTextNode(part));
+    });
+    return node;
+  }
+
   function wildcard(pattern, value) {
     if (pattern.indexOf('*') === -1) return value.indexOf(pattern) !== -1;
     var escaped = pattern.split('*').map(function (part) { return part.replace(/[.+?^{}()|[\]\\$]/g, '\\$&'); });
@@ -239,7 +253,12 @@ export const EMBED_SCRIPT = String.raw`(function () {
     '.pf-legend{margin:0 0 12px;font-size:15px;font-weight:500}',
     '.pf-turnstile{margin-top:12px}',
     '.pf-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(17,17,17,.45);animation:pf-fade .25s ease}',
-    '.pf-overlay .pf-card{box-shadow:0 24px 64px rgba(0,0,0,.18);animation:pf-rise .3s ease}',
+    '.pf-overlay .pf-card{max-width:520px;max-height:calc(100vh - 32px);overflow-y:auto;padding:44px 40px 40px;box-shadow:0 24px 64px rgba(0,0,0,.18);animation:pf-rise .3s ease}',
+    '.pf-overlay .pf-image{height:200px;margin:-44px -40px 28px;width:calc(100% + 80px)}',
+    '.pf-overlay .pf-title{font-size:26px;margin-bottom:12px}',
+    '.pf-overlay .pf-body{font-size:16px}',
+    '.pf-overlay .pf-input,.pf-overlay .pf-button{height:50px}',
+    '.pf-body strong{font-weight:700}',
     '.pf-slide{position:fixed;z-index:2147483000;bottom:16px;right:16px;max-width:calc(100% - 32px);box-shadow:0 16px 48px rgba(0,0,0,.16);animation:pf-rise .3s ease}',
     '.pf-slide.pf-left{right:auto;left:16px}',
     '.pf-slide .pf-card{padding:28px}',
@@ -324,7 +343,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     var title = el(variant === 'page' ? 'h1' : 'h2', 'pf-title', variant === 'bar' ? c.barText || c.title : c.title);
     title.id = titleId;
     card.appendChild(title);
-    if (c.body && variant !== 'bar') card.appendChild(el('p', 'pf-body', c.body));
+    if (c.body && variant !== 'bar') card.appendChild(rich('p', 'pf-body', c.body));
 
     var formEl = el('form');
     formEl.noValidate = true;
@@ -377,7 +396,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
       title.textContent = c.successTitle || c.title;
       var bodyNode = card.querySelector('.pf-body');
       if (bodyNode) bodyNode.remove();
-      if (c.successBody) card.appendChild(el('p', 'pf-body', c.successBody));
+      if (c.successBody) card.appendChild(rich('p', 'pf-body', c.successBody));
       if (variant === 'bar') setTimeout(function () { host.remove(); document.removeEventListener('keydown', onKey); if (onRemove) onRemove(); }, 4000);
     }
 
