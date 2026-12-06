@@ -149,7 +149,12 @@ export const EMBED_SCRIPT = String.raw`(function () {
 
   function rich(tag, className, text) {
     var node = el(tag, className);
-    String(text || '').split('**').forEach(function (part, i) {
+    var parts = String(text || '').split('**');
+    if (parts.length % 2 === 0) {
+      var unmatched = parts.pop();
+      parts.push(parts.pop() + '**' + unmatched);
+    }
+    parts.forEach(function (part, i) {
       if (!part) return;
       node.appendChild(i % 2 ? el('strong', null, part) : document.createTextNode(part));
     });
@@ -248,7 +253,7 @@ export const EMBED_SCRIPT = String.raw`(function () {
     '.pf-legend{margin:0 0 12px;font-size:15px;font-weight:500}',
     '.pf-turnstile{margin-top:12px}',
     '.pf-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(17,17,17,.45);animation:pf-fade .25s ease}',
-    '.pf-overlay .pf-card{max-width:520px;padding:44px 40px 40px;box-shadow:0 24px 64px rgba(0,0,0,.18);animation:pf-rise .3s ease}',
+    '.pf-overlay .pf-card{max-width:520px;max-height:calc(100vh - 32px);overflow-y:auto;padding:44px 40px 40px;box-shadow:0 24px 64px rgba(0,0,0,.18);animation:pf-rise .3s ease}',
     '.pf-overlay .pf-image{height:200px;margin:-44px -40px 28px;width:calc(100% + 80px)}',
     '.pf-overlay .pf-title{font-size:26px;margin-bottom:12px}',
     '.pf-overlay .pf-body{font-size:16px}',
